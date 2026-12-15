@@ -197,6 +197,42 @@ export const contributions = sqliteTable("contributions", {
   isSample: isSample(),
 });
 
+// Money borrowed (from a person or a bank). `total` is what has to be paid back (with any interest); null = the amount
+// borrowed. With `payments`, it is paid in that many equal monthly payments on `paymentDay`, starting in `firstPeriod`;
+// without them, it is paid whenever possible, optionally by `dueDate`. `position` is the order in which to pay them.
+export const loans = sqliteTable("loans", {
+  id: id(),
+  name: text("name").notNull(),
+  lender: text("lender").notNull().default(""),
+  amount: integer("amount").notNull(),
+  total: integer("total"),
+  date: text("date").notNull(),
+  // Account where the money arrived, if any: it adds to that account's balance.
+  accountId: text("account_id").references(() => accounts.id),
+  payments: integer("payments"),
+  paymentDay: integer("payment_day"),
+  firstPeriod: text("first_period"),
+  dueDate: text("due_date"),
+  position: integer("position").notNull().default(0),
+  notes: text("notes").notNull().default(""),
+  isSample: isSample(),
+  createdAt: createdAt(),
+});
+
+export const loanPayments = sqliteTable(
+  "loan_payments",
+  {
+    id: id(),
+    loanId: text("loan_id").notNull().references(() => loans.id, { onDelete: "cascade" }),
+    date: text("date").notNull(),
+    amount: integer("amount").notNull(),
+    accountId: text("account_id").references(() => accounts.id),
+    isSample: isSample(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("loan_payments_loan").on(t.loanId)],
+);
+
 export type Account = typeof accounts.$inferSelect;
 export type Card = typeof cards.$inferSelect;
 export type Purchase = typeof purchases.$inferSelect;
@@ -210,3 +246,5 @@ export type Transfer = typeof transfers.$inferSelect;
 export type Budget = typeof budgets.$inferSelect;
 export type Goal = typeof goals.$inferSelect;
 export type Contribution = typeof contributions.$inferSelect;
+export type Loan = typeof loans.$inferSelect;
+export type LoanPayment = typeof loanPayments.$inferSelect;

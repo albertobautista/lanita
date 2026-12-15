@@ -17,11 +17,12 @@ const KINDS: Record<CalendarEvent["kind"], string> = {
   subscription: "Suscripción",
   income: "Ingreso",
   goal: "Meta",
+  loan: "Préstamo",
 };
 const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 
 /** "Pago Oro" instead of "Pago de Oro": short enough for a calendar cell. */
-const chipText = (e: CalendarEvent) => e.title.replace(/^(Pago|Corte) de /, "$1 ").replace(/^Terminas de pagar /, "Fin ").replace(/^Meta: /, "");
+const chipText = (e: CalendarEvent) => e.title.replace(/^(Pago|Corte) de /, "$1 ").replace(/^Terminas de pagar /, "Fin ").replace(/^Meta: /, "").replace(/^Préstamo: /, "");
 
 function dayLabel(date: string) {
   const s = new Date(`${date}T12:00:00`).toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" });
@@ -42,7 +43,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
 
   const sum = (kinds: CalendarEvent["kind"][]) => events.filter((e) => kinds.includes(e.kind)).reduce((s, e) => s + (e.amount ?? 0), 0);
   const cardPayments = sum(["due"]);
-  const fixed = sum(["bill", "subscription"]);
+  const fixed = sum(["bill", "subscription", "loan"]);
   const income = sum(["income"]);
 
   return (
@@ -53,7 +54,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
 
       <div className="kpis">
         <Kpi label="Pagos de tarjetas" value={money(cardPayments)} note="Para no generar intereses" />
-        <Kpi label="Cargos fijos y suscripciones" value={money(fixed)} note="Lo que se cobra este mes" />
+        <Kpi label="Cargos fijos y suscripciones" value={money(fixed)} note={events.some((e) => e.kind === "loan") ? "Incluye pagos de préstamos" : "Lo que se cobra este mes"} />
         <Kpi label="Ingresos fijos" value={money(income)} tone={income > 0 ? "pos" : undefined} note="Sueldo y otros que se repiten" />
       </div>
 

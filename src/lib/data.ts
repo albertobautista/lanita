@@ -4,7 +4,7 @@ import { Finance, pendingOccurrences, type Data } from "./finance";
 import { todayISO } from "./periods";
 
 async function readAll(): Promise<Data> {
-  const [accounts, cards, purchases, recurring, prices, transactions, payments, bankStatements, dueDates, transfers, budgets, goals, contributions] =
+  const [accounts, cards, purchases, recurring, prices, transactions, payments, bankStatements, dueDates, transfers, budgets, goals, contributions, loans, loanPayments] =
    
     await Promise.all([
       db.select().from(schema.accounts).orderBy(schema.accounts.createdAt),
@@ -20,8 +20,10 @@ async function readAll(): Promise<Data> {
       db.select().from(schema.budgets).orderBy(schema.budgets.category),
       db.select().from(schema.goals).orderBy(schema.goals.createdAt),
       db.select().from(schema.contributions),
+      db.select().from(schema.loans).orderBy(schema.loans.position, schema.loans.createdAt),
+      db.select().from(schema.loanPayments).orderBy(schema.loanPayments.date),
     ]);
-  return { accounts, cards, purchases, recurring, prices, transactions, payments, bankStatements, dueDates, transfers, budgets, goals, contributions };
+  return { accounts, cards, purchases, recurring, prices, transactions, payments, bankStatements, dueDates, transfers, budgets, goals, contributions, loans, loanPayments };
 }
 
 /** Records the recurring charges that were already due (salary, subscriptions...) as real transactions. */

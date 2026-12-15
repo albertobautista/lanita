@@ -118,7 +118,7 @@ export async function saveAccount(_: Result | null, fd: FormData): Promise<Resul
 
 export async function deleteAccount(id: string): Promise<Result> {
   const [use] = await db
-    .select({ n: sql<number>`(select count(*) from transactions where account_id = ${id}) + (select count(*) from card_payments where account_id = ${id}) + (select count(*) from transfers where from_account_id = ${id} or to_account_id = ${id}) + (select count(*) from contributions where account_id = ${id})` })
+    .select({ n: sql<number>`(select count(*) from transactions where account_id = ${id}) + (select count(*) from card_payments where account_id = ${id}) + (select count(*) from transfers where from_account_id = ${id} or to_account_id = ${id}) + (select count(*) from contributions where account_id = ${id}) + (select count(*) from loans where account_id = ${id}) + (select count(*) from loan_payments where account_id = ${id})` })
     .from(sql`(select 1)`);
   if (use.n > 0) return { ok: false, error: "Esta cuenta tiene movimientos. Bórralos primero o déjala sin usar." };
   await db.delete(schema.accounts).where(eq(schema.accounts.id, id));
@@ -499,4 +499,78 @@ export async function contributeToGoal(_: Result | null, fd: FormData): Promise<
 export async function deleteContribution(id: string): Promise<Result> {
   await db.delete(schema.contributions).where(eq(schema.contributions.id, id));
   return done("Movimiento de la meta borrado");
+}
+
+// ---------- loans ----------
+
+const optionalMoney = z.preprocess((v) => (v === "" || v == null ? null : toCents(v as string)), z.number().int().positive("Escribe un monto válido").nullable());
+const optionalInt = z.preprocess((v) => (v === "" || v == null ? null : v), z.coerce.number().int().nullable());
+
+const loanSchema = z
+  .object({
+    id: optional,
+    name: text.min(1, "Ponle nombre al préstamo"),
+    lender: text.default(""),
+    amount: positive("¿Cuánto te prestaron?"),
+    total: optionalMoney,
+    date,
+    accountId: optional,
+    payments: optionalInt.refine((n) => n == null || (n >= 1 && n <= 360), "Número de pagos entre 1 y 360"),
+    paymentDay: optionalInt.refine((n) => n == null || (n >= 1 && n <= 31), "Día entre 1 y 31"),
+    firstPeriod: optional.refine((v) => v == null || isPeriod(v), "Mes inválido"),
+    dueDate: optional.refine((v) => v == null || /^\d{4}-\d{2}-\d{2}$/.test(v), "Fecha inválida"),
+    notes: text.default(""),
+  })
+  .refine((v) => v.total == null || v.total >= v.amount, "Lo que pagas en total no puede ser menos de lo que te prestaron")
+  .refine((v) => v.payments == null || (v.paymentDay != null && v.firstPeriod != null), "Para pagos mensuales, indica el día y el mes del primer pago");
+
+export async function saveLoan(_: Result | null, fd: FormData): Promise<Result> {
+  const r = parse(loanSchema, fd);
+  if ("error" in r) return { ok: false, error: r.error };
+  const { id, ...v } = r.data;
+  // Without a number of payments, the day and first month mean nothing.
+  const plan = v.payments ? {} : { paymentDay: null, firstPeriod: null };
+  return attempt(async () => {
+    if (id) await db.update(schema.loans).set({ ...v, ...plan }).where(eq(schema.loans.id, id));
+    else {
+      // New loans go to the end of the payment order.
+      const [last] = await db.select({ n: sql<number>`coalesce(max(position), -1)` }).from(schema.loans);
+      await db.insert(schema.loans).values({ ...v, ...plan, position: Number(last?.n ?? -1) + 1 });
+    }
+    return done(id ? "Préstamo actualizado" : "Préstamo agregado");
+  });
+}
+
+export async function deleteLoan(id: string): Promise<Result> {
+  await db.delete(schema.loanPayments).where(eq(schema.loanPayments.loanId, id));
+  await db.delete(schema.loans).where(eq(schema.loans.id, id));
+  return done("Préstamo borrado");
+}
+
+export async function payLoan(_: Result | null, fd: FormData): Promise<Result> {
+  const r = parse(z.object({ loanId: text.min(1), amount: positive(), date, accountId: optional }), fd);
+  if ("error" in r) return { ok: false, error: r.error };
+  return attempt(async () => {
+    await db.insert(schema.loanPayments).values(r.data);
+    return done("Pago registrado");
+  });
+}
+
+export async function deleteLoanPayment(id: string): Promise<Result> {
+  await db.delete(schema.loanPayments).where(eq(schema.loanPayments.id, id));
+  return done("Pago borrado");
+}
+
+/** Moves a loan one place up or down in the payment order (among the ones still being paid). */
+export async function moveLoan(id: string, direction: "up" | "down"): Promise<Result> {
+  return attempt(async () => {
+    const f = await loadFinance();
+    const order = f.loans().filter((x) => !x.status.done).map((x) => x.loan.id);
+    const i = order.indexOf(id);
+    const j = direction === "up" ? i - 1 : i + 1;
+    if (i < 0 || j < 0 || j >= order.length) return { ok: true };
+    [order[i], order[j]] = [order[j], order[i]];
+    await Promise.all(order.map((loanId, position) => db.update(schema.loans).set({ position }).where(eq(schema.loans.id, loanId))));
+    return done("Orden actualizado");
+  });
 }

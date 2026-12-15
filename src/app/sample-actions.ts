@@ -117,6 +117,17 @@ export async function loadSampleData(): Promise<Result> {
     { goalId: emergency.id, amount: $(3_000), date: on(-1, 16), accountId: payroll.id, ...sample },
     { goalId: trip.id, amount: $(6_500), date: on(-2, 16), accountId: payroll.id, ...sample },
   ]);
+  const [carLoan, family] = await db
+    .insert(schema.loans)
+    .values([
+      { name: "Préstamo personal", lender: "Banco Azul", amount: $(30_000), total: $(36_000), date: on(-4, 10), accountId: payroll.id, payments: 12, paymentDay: 10, firstPeriod: addMonths(current, -3), position: 0, ...sample },
+      { name: "Préstamo de mi hermano", lender: "Luis", amount: $(5_000), date: on(-2, 2), dueDate: on(3, 30), position: 1, notes: "Sin intereses", ...sample },
+    ])
+    .returning();
+  await db.insert(schema.loanPayments).values([
+    ...[-3, -2, -1, 0].map((k) => ({ loanId: carLoan.id, amount: $(3_000), date: on(k, 9), accountId: payroll.id, ...sample })).filter((p) => p.date <= today),
+    { loanId: family.id, amount: $(1_500), date: on(-1, 28), accountId: cash.id, ...sample },
+  ]);
   await db.insert(schema.transfers).values({ fromAccountId: payroll.id, toAccountId: cash.id, amount: $(3_000), date: on(0, 1), description: "Retiro en cajero", ...sample });
 
   revalidatePath("/", "layout");
@@ -125,6 +136,8 @@ export async function loadSampleData(): Promise<Result> {
 
 export async function deleteSampleData(): Promise<Result> {
   // Reverse dependency order.
+  await db.delete(schema.loanPayments).where(eq(schema.loanPayments.isSample, true));
+  await db.delete(schema.loans).where(eq(schema.loans.isSample, true));
   await db.delete(schema.contributions).where(eq(schema.contributions.isSample, true));
   await db.delete(schema.goals).where(eq(schema.goals.isSample, true));
   await db.delete(schema.budgets).where(eq(schema.budgets.isSample, true));

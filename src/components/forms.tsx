@@ -1,5 +1,5 @@
 // Shared form fields. Each set goes inside an <ActionForm> with its matching Server Action.
-import type { Account, Card, Goal, Purchase, Recurring, Transaction } from "@/db/schema";
+import type { Account, Card, Goal, Loan, Purchase, Recurring, Transaction } from "@/db/schema";
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, INSTALLMENT_TERMS } from "@/lib/catalogs";
 import { toPesos } from "@/lib/format";
 import { AccountField, ColorField, Field, MoneyField, SelectField, ViaField, viaValue } from "./ui";
@@ -202,6 +202,53 @@ export function PaymentFields({ cardId, period, amount, accounts, today }: { car
         </Field>
       </div>
       <AccountField accounts={accounts} label="Desde la cuenta" />
+    </>
+  );
+}
+
+export function LoanFields({ loan, accounts, today }: { loan?: Loan; accounts: Account[]; today: string }) {
+  return (
+    <>
+      {loan && <input type="hidden" name="id" value={loan.id} />}
+      <div className="fields2">
+        <Field label="Nombre">
+          <input name="name" defaultValue={loan?.name} placeholder="Préstamo para el coche" required />
+        </Field>
+        <Field label="¿Quién te prestó? (opcional)">
+          <input name="lender" defaultValue={loan?.lender} placeholder="Mi hermano, Banco Azul…" />
+        </Field>
+      </div>
+      <div className="fields2">
+        <MoneyField label="Te prestaron" name="amount" value={toPesos(loan?.amount)} />
+        <MoneyField label="Pagas en total (con intereses, opcional)" name="total" value={toPesos(loan?.total)} required={false} />
+      </div>
+      <div className="fields2">
+        <Field label="Fecha en que lo recibiste">
+          <input name="date" type="date" defaultValue={loan?.date ?? today} required />
+        </Field>
+        <AccountField accounts={accounts} value={loan?.accountId} label="Llegó a la cuenta (opcional)" />
+      </div>
+      <fieldset className="subfields">
+        <legend>Pagos mensuales (opcional)</legend>
+        <div className="fields3">
+          <Field label="Número de pagos">
+            <input name="payments" type="number" min={1} max={360} defaultValue={loan?.payments ?? ""} placeholder="12" />
+          </Field>
+          <Field label="Día de pago">
+            <input name="paymentDay" type="number" min={1} max={31} defaultValue={loan?.paymentDay ?? ""} placeholder="15" />
+          </Field>
+          <Field label="Primer pago">
+            <input name="firstPeriod" type="month" defaultValue={loan?.firstPeriod ?? ""} />
+          </Field>
+        </div>
+      </fieldset>
+      <Field label="Fecha para terminar de pagar (opcional)">
+        <input name="dueDate" type="date" defaultValue={loan?.dueDate ?? ""} />
+      </Field>
+      <Field label="Notas (opcional)">
+        <input name="notes" defaultValue={loan?.notes} placeholder="Acordamos sin intereses" />
+      </Field>
+      <p className="hint">Con pagos mensuales, Lanita reparte el total en pagos iguales y te avisa de cada uno. Si no, págalo cuando puedas; con fecha límite te avisa cuando se acerque.</p>
     </>
   );
 }
