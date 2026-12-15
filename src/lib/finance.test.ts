@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Card, CardPayment, Purchase, Recurring, RecurringPrice, Transaction } from "@/db/schema";
-import { chargeInPeriod, Finance, nextCharge, overduePayments, paymentPeriod, pendingOccurrences, purchaseSchedule, type Data } from "./finance";
+import type { Account, Card, CardPayment, Loan, Purchase, Recurring, RecurringPrice, Transaction } from "@/db/schema";
+import { chargeInPeriod, Finance, loanSchedule, loanStatus, nextCharge, overduePayments, paymentPeriod, pendingOccurrences, purchaseSchedule, type Data } from "./finance";
 import { addMonths, todayISO } from "./periods";
 
 const base = { isSample: false, createdAt: "2026-01-01" };
@@ -19,7 +19,7 @@ const expense = (x: Partial<Transaction> = {}): Transaction => ({
 const payment = (x: Partial<CardPayment>): CardPayment => ({ id: crypto.randomUUID(), cardId: "t1", period: "2026-04", amount: 0, date: "2026-04-20", accountId: null, ...base, ...x });
 const empty = (): Data => ({
   accounts: [], cards: [card()], purchases: [], recurring: [], prices: [], transactions: [], payments: [], bankStatements: [], dueDates: [],
-  transfers: [], budgets: [], goals: [], contributions: [],
+  transfers: [], budgets: [], goals: [], contributions: [], loans: [], loanPayments: [],
 });
 
 describe("paymentPeriod", () => {
@@ -495,5 +495,52 @@ describe("todayISO", () => {
     // 6:30 PM on Nov 16 in Mexico City is already Nov 17 in UTC.
     expect(todayISO(new Date("2026-11-17T00:30:00Z"))).toBe("2026-11-16");
     expect(todayISO(new Date("2026-11-17T06:30:00Z"))).toBe("2026-11-17");
+  });
+});
+
+describe("loans", () => {
+  const loan = (x: Partial<Loan> = {}): Loan => ({
+    id: "l1", name: "Préstamo de mi hermano", lender: "", amount: 1_000_000, total: null, date: "2026-03-01", accountId: null,
+    payments: null, paymentDay: null, firstPeriod: null, dueDate: null, position: 0, notes: "", ...base, ...x,
+  });
+  const paid = (amount: number, date = "2026-04-01", accountId: string | null = null) => ({ id: crypto.randomUUID(), loanId: "l1", amount, date, accountId, ...base });
+
+  it("splits the total into equal monthly payments; the last one absorbs the rounding", () => {
+    const s = loanSchedule(loan({ total: 1_000_000, payments: 3, paymentDay: 31, firstPeriod: "2026-04" }));
+    expect(s.map((x) => [x.date, x.amount])).toEqual([["2026-04-30", 333_333], ["2026-05-31", 333_333], ["2026-06-30", 333_334]]);
+    expect(loanSchedule(loan())).toEqual([]);
+  });
+
+  it("payments cover the installments in order; a short one leaves the rest overdue once its date passes", () => {
+    const l = loan({ total: 1_200_000, payments: 4, paymentDay: 15, firstPeriod: "2026-04" });
+    const st = loanStatus(l, [paid(300_000), paid(100_000)], "2026-05-20");
+    expect(st).toMatchObject({ total: 1_200_000, paid: 400_000, remaining: 800_000, interest: 200_000, paidCount: 1, overdue: 200_000 });
+    expect(st.installments.map((x) => [x.state, x.owed])).toEqual([["paid", 0], ["overdue", 200_000], ["upcoming", 300_000], ["upcoming", 300_000]]);
+    expect(st.next).toMatchObject({ date: "2026-05-15", amount: 200_000, number: 2, days: -5 });
+    // Before the date it is only partly paid, not overdue.
+    expect(loanStatus(l, [paid(300_000), paid(100_000)], "2026-05-10").installments[1].state).toBe("partial");
+  });
+
+  it("without a plan, the whole balance is due on the agreed date (or whenever, without one)", () => {
+    expect(loanStatus(loan({ dueDate: "2026-06-30" }), [paid(400_000)], "2026-06-01")).toMatchObject({ remaining: 600_000, overdue: 0, next: { date: "2026-06-30", amount: 600_000, days: 29 } });
+    expect(loanStatus(loan({ dueDate: "2026-06-30" }), [paid(400_000)], "2026-07-02").overdue).toBe(600_000);
+    expect(loanStatus(loan(), [], "2026-07-02")).toMatchObject({ next: null, overdue: 0 });
+    expect(loanStatus(loan(), [paid(1_000_000)], "2026-07-02")).toMatchObject({ done: true, remaining: 0, pct: 1 });
+  });
+
+  it("the money borrowed enters its account and the payments leave it; loans show in alerts, the calendar and the cash projection", () => {
+    const acc: Account = { id: "a1", name: "Nómina", type: "debit", openingBalance: 0, color: "#000", ...base };
+    const d = { ...empty(), cards: [], accounts: [acc] };
+    d.loans.push(loan({ accountId: "a1", total: 1_200_000, payments: 4, paymentDay: 15, firstPeriod: "2026-04" }));
+    d.loanPayments.push(paid(300_000, "2026-04-15", "a1"));
+    const f = new Finance(d, "2026-05-12");
+    expect(f.accountBalance(acc)).toBe(700_000);
+    expect(f.alerts()).toContainEqual(expect.objectContaining({ kind: "loan", level: "warning", text: "Paga el 15 (pago 2 de 4)", amount: 300_000, days: 3 }));
+    expect(f.calendar("2026-05")).toContainEqual(expect.objectContaining({ kind: "loan", date: "2026-05-15", title: "Préstamo: Préstamo de mi hermano", amount: 300_000 }));
+    expect(f.cashFlow({ months: 3 }).rows.map((r) => r.expenses)).toEqual([300_000, 300_000, 300_000]);
+    // Overdue: critical alert, and the current month of the projection carries it.
+    const late = new Finance(d, "2026-06-01");
+    expect(late.alerts()[0]).toMatchObject({ kind: "loan", level: "critical", amount: 300_000 });
+    expect(late.loanPaymentsIn("2026-06")).toBe(600_000);
   });
 });

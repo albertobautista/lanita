@@ -2,8 +2,8 @@
 // Amounts in cents; period "YYYY-MM" = month in which the statement payment is due.
 
 import type {
-  Account, BankStatement, Budget, Card, CardPayment, Contribution, DueDate, Goal, Purchase, Recurring, RecurringPrice, Transaction,
-  Transfer,
+  Account, BankStatement, Budget, Card, CardPayment, Contribution, DueDate, Goal, Loan, LoanPayment, Purchase, Recurring, RecurringPrice,
+  Transaction, Transfer,
 } from "@/db/schema";
 import { money, shortDate } from "./format";
 import { addMonths, dateInPeriod, dayOf, daysBetween, monthsBetween, periodOf, periodRange } from "./periods";
@@ -22,9 +22,70 @@ export type Data = {
   budgets: Budget[];
   goals: Goal[];
   contributions: Contribution[];
+  loans: Loan[];
+  loanPayments: LoanPayment[];
 };
 
 export const VAT = 0.16;
+
+// ---------- loans ----------
+
+export type LoanPlan = Pick<Loan, "amount" | "total" | "payments" | "paymentDay" | "firstPeriod">;
+
+/** What has to be paid back: the agreed total (with interest) or, without it, the amount borrowed. */
+export const loanTotal = (l: Pick<Loan, "amount" | "total">) => l.total ?? l.amount;
+
+/** Equal monthly payments; the last one absorbs the rounding. Empty when the loan has no payment plan. */
+export function loanSchedule(l: LoanPlan) {
+  if (!l.payments || l.payments < 1 || !l.paymentDay || !l.firstPeriod) return [];
+  const total = loanTotal(l);
+  const each = Math.round(total / l.payments);
+  return Array.from({ length: l.payments }, (_, i) => {
+    const period = addMonths(l.firstPeriod!, i);
+    return { number: i + 1, period, date: dateInPeriod(period, l.paymentDay!), amount: i === l.payments! - 1 ? total - each * (l.payments! - 1) : each };
+  });
+}
+
+export type LoanInstallmentState = "paid" | "partial" | "overdue" | "upcoming";
+
+/**
+ * Where a loan stands on `today`. Payments cover the scheduled installments in order, whatever their date, so paying ahead
+ * covers the next ones. `owed` is what is still missing of each installment.
+ */
+export function loanStatus(l: Loan, payments: Pick<LoanPayment, "loanId" | "amount">[], today: string) {
+  const total = loanTotal(l);
+  const paid = payments.filter((p) => p.loanId === l.id).reduce((s, p) => s + p.amount, 0);
+  const remaining = Math.max(0, total - paid);
+  let covered = paid;
+  const installments = loanSchedule(l).map((x) => {
+    const applied = Math.min(x.amount, Math.max(0, covered));
+    covered -= x.amount;
+    const owed = x.amount - applied;
+    const state: LoanInstallmentState = owed === 0 ? "paid" : x.date < today ? "overdue" : applied > 0 ? "partial" : "upcoming";
+    return { ...x, owed, state };
+  });
+  let next: { date: string; amount: number; days: number; number?: number } | null = null;
+  const pending = installments.find((x) => x.owed > 0);
+  if (remaining > 0) {
+    if (pending) next = { date: pending.date, amount: pending.owed, days: daysBetween(today, pending.date), number: pending.number };
+    else if (l.dueDate) next = { date: l.dueDate, amount: remaining, days: daysBetween(today, l.dueDate) };
+  }
+  const overdue = installments.length
+    ? installments.filter((x) => x.state === "overdue").reduce((s, x) => s + x.owed, 0)
+    : l.dueDate && l.dueDate < today ? remaining : 0;
+  return {
+    total, paid, remaining, interest: total - l.amount,
+    pct: total > 0 ? Math.min(1, paid / total) : 1,
+    done: remaining === 0,
+    installments,
+    paidCount: installments.filter((x) => x.state === "paid").length,
+    next, overdue,
+    /** Last scheduled payment, or the agreed due date. */
+    endDate: installments.at(-1)?.date ?? l.dueDate,
+  };
+}
+
+export type LoanStatus = ReturnType<typeof loanStatus>;
 
 /** The card's cutoff and usual due days, plus the statements whose due date the bank moved. */
 export type CardCycle = Pick<Card, "cutoffDay" | "dueDay"> & { dueDates?: Pick<DueDate, "period" | "dueDate">[] };
@@ -203,7 +264,7 @@ export type CardStatement = {
 
 export type CalendarEvent = {
   date: string;
-  kind: "cutoff" | "due" | "installment_end" | "bill" | "subscription" | "income" | "goal";
+  kind: "cutoff" | "due" | "installment_end" | "bill" | "subscription" | "income" | "goal" | "loan";
   title: string;
   detail?: string;
   amount?: number;
@@ -234,7 +295,7 @@ export type CashFlow = {
 
 export type Alert = {
   level: "critical" | "warning" | "info";
-  kind: "card" | "limit" | "budget" | "bill" | "subscription";
+  kind: "card" | "limit" | "budget" | "bill" | "subscription" | "loan";
   /** What it is about: a card, a bill, a budget. */
   title: string;
   text: string;
@@ -507,6 +568,32 @@ export class Finance {
     for (const p of this.d.payments) if (p.accountId === a.id) s -= p.amount;
     for (const t of this.d.transfers) { if (t.fromAccountId === a.id) s -= t.amount; if (t.toAccountId === a.id) s += t.amount; }
     for (const c of this.d.contributions) if (c.accountId === a.id) s -= c.amount;
+    for (const l of this.d.loans) if (l.accountId === a.id) s += l.amount;
+    for (const p of this.d.loanPayments) if (p.accountId === a.id) s -= p.amount;
+    return s;
+  }
+
+  /** Loans in the order they are to be paid (the order the user set), the ones already paid off last. */
+  loans() {
+    return this.d.loans
+      .map((loan) => ({ loan, status: this.loanStatus(loan) }))
+      .sort((a, b) => Number(a.status.done) - Number(b.status.done) || a.loan.position - b.loan.position || a.loan.createdAt.localeCompare(b.loan.createdAt));
+  }
+
+  loanStatus(l: Loan) {
+    return loanStatus(l, this.d.loanPayments, this.today);
+  }
+
+  /** Loan payments still owed whose date falls in `period`; the current month also carries what is overdue. */
+  loanPaymentsIn(period: string) {
+    let s = 0;
+    for (const l of this.d.loans) {
+      const st = this.loanStatus(l);
+      if (st.done) continue;
+      const when = (date: string) => (period === this.current ? periodOf(date) <= period : periodOf(date) === period);
+      if (st.installments.length) s += st.installments.filter((x) => x.owed > 0 && when(x.date)).reduce((a, x) => a + x.owed, 0);
+      else if (l.dueDate && when(l.dueDate)) s += st.remaining;
+    }
     return s;
   }
 
@@ -592,7 +679,19 @@ export class Finance {
       const s = this.goalStatus(g);
       out.push({ date: g.targetDate, kind: "goal", title: `Meta: ${g.name}`, detail: s.remaining > 0 ? `Te faltan ${money(s.remaining)}` : "Ya la completaste", amount: g.target, href: "/goals", color: g.color });
     }
-    const order: Record<CalendarEvent["kind"], number> = { due: 0, cutoff: 1, installment_end: 2, bill: 3, subscription: 4, income: 5, goal: 6 };
+    for (const l of this.d.loans) {
+      const st = this.loanStatus(l);
+      const n = st.installments.length;
+      for (const x of st.installments) {
+        if (!inMonth(x.date)) continue;
+        const detail = `Pago ${x.number} de ${n}${x.state === "paid" ? " · pagado" : x.state === "partial" ? ` · te faltan ${money(x.owed)}` : ""}`;
+        out.push({ date: x.date, kind: "loan", title: `Préstamo: ${l.name}`, detail, amount: x.amount, href: "/loans" });
+      }
+      if (!n && l.dueDate && inMonth(l.dueDate)) {
+        out.push({ date: l.dueDate, kind: "loan", title: `Préstamo: ${l.name}`, detail: st.done ? "Ya lo pagaste" : `Fecha para terminar de pagar · te faltan ${money(st.remaining)}`, amount: st.remaining || st.total, href: "/loans" });
+      }
+    }
+    const order: Record<CalendarEvent["kind"], number> = { due: 0, loan: 1, cutoff: 2, installment_end: 3, bill: 4, subscription: 5, income: 6, goal: 7 };
     return out.sort((a, b) => a.date.localeCompare(b.date) || order[a.kind] - order[b.kind]);
   }
 
@@ -630,6 +729,17 @@ export class Finance {
         if (days <= 3) out.push({ ...base, kind: "subscription", level: "info", text: `Se cobra el ${day}` });
       } else if (days <= 5) {
         out.push({ ...base, kind: "bill", level: "warning", text: `${r.cardId ? "Se cobra" : "Paga"} el ${day}` });
+      }
+    }
+    for (const { loan, status } of this.loans()) {
+      if (status.done || !status.next) continue;
+      const base = { kind: "loan" as const, title: loan.name, href: "/loans" };
+      if (status.overdue > 0) {
+        const days = status.next.days;
+        out.push({ ...base, level: "critical", amount: status.overdue, days, text: `Tienes ${money(status.overdue)} atrasados${days < 0 ? ` desde hace ${dayCount(-days)}` : ""}` });
+      } else if (status.next.days <= 5) {
+        const day = Number(status.next.date.slice(8));
+        out.push({ ...base, level: "warning", amount: status.next.amount, days: status.next.days, text: `Paga ${status.next.days === 0 ? "hoy" : `el ${day}`}${status.next.number ? ` (pago ${status.next.number} de ${status.installments.length})` : ""}` });
       }
     }
     const order = { critical: 0, warning: 1, info: 2 };
@@ -686,6 +796,7 @@ export class Finance {
       const expenses =
         proj.filter((x) => x.recurring.type === "expense" && !onCard(x.recurring)).reduce((s, x) => s + x.amount, 0) +
         recorded("expense", period, i) +
+        this.loanPaymentsIn(period) +
         (i === 0 ? 0 : variable);
       // This month: what is still owed on each card (including any overdue balance). Later months: each statement in full.
       const cards =
