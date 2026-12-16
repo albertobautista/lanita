@@ -509,9 +509,10 @@ const optionalInt = z.preprocess((v) => (v === "" || v == null ? null : v), z.co
 const loanSchema = z
   .object({
     id: optional,
+    direction: z.enum(["borrowed", "lent"]).default("borrowed"),
     name: text.min(1, "Ponle nombre al préstamo"),
     lender: text.default(""),
-    amount: positive("¿Cuánto te prestaron?"),
+    amount: positive("¿Cuánto fue el préstamo?"),
     total: optionalMoney,
     date,
     accountId: optional,
@@ -521,7 +522,7 @@ const loanSchema = z
     dueDate: optional.refine((v) => v == null || /^\d{4}-\d{2}-\d{2}$/.test(v), "Fecha inválida"),
     notes: text.default(""),
   })
-  .refine((v) => v.total == null || v.total >= v.amount, "Lo que pagas en total no puede ser menos de lo que te prestaron")
+  .refine((v) => v.total == null || v.total >= v.amount, "El total a pagar no puede ser menos de lo que se prestó")
   .refine((v) => v.payments == null || (v.paymentDay != null && v.firstPeriod != null), "Para pagos mensuales, indica el día y el mes del primer pago");
 
 export async function saveLoan(_: Result | null, fd: FormData): Promise<Result> {

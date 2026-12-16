@@ -264,7 +264,7 @@ export type CardStatement = {
 
 export type CalendarEvent = {
   date: string;
-  kind: "cutoff" | "due" | "installment_end" | "bill" | "subscription" | "income" | "goal" | "loan";
+  kind: "cutoff" | "due" | "installment_end" | "bill" | "subscription" | "income" | "goal" | "loan" | "loan_in";
   title: string;
   detail?: string;
   amount?: number;
@@ -295,7 +295,7 @@ export type CashFlow = {
 
 export type Alert = {
   level: "critical" | "warning" | "info";
-  kind: "card" | "limit" | "budget" | "bill" | "subscription" | "loan";
+  kind: "card" | "limit" | "budget" | "bill" | "subscription" | "loan" | "loan_in";
   /** What it is about: a card, a bill, a budget. */
   title: string;
   text: string;
@@ -568,26 +568,40 @@ export class Finance {
     for (const p of this.d.payments) if (p.accountId === a.id) s -= p.amount;
     for (const t of this.d.transfers) { if (t.fromAccountId === a.id) s -= t.amount; if (t.toAccountId === a.id) s += t.amount; }
     for (const c of this.d.contributions) if (c.accountId === a.id) s -= c.amount;
-    for (const l of this.d.loans) if (l.accountId === a.id) s += l.amount;
-    for (const p of this.d.loanPayments) if (p.accountId === a.id) s -= p.amount;
+    // Borrowing brings money in and paying it back takes it out; lending is the other way round.
+    const lent = new Set(this.d.loans.filter((l) => l.direction === "lent").map((l) => l.id));
+    for (const l of this.d.loans) if (l.accountId === a.id) s += lent.has(l.id) ? -l.amount : l.amount;
+    for (const p of this.d.loanPayments) if (p.accountId === a.id) s += lent.has(p.loanId) ? p.amount : -p.amount;
     return s;
   }
 
-  /** Loans in the order they are to be paid (the order the user set), the ones already paid off last. */
-  loans() {
+  /**
+   * Money borrowed, in the order it is to be paid (the order the user set), or money lent (`"lent"`), by its next
+   * collection. The ones already paid off go last.
+   */
+  loans(direction: Loan["direction"] = "borrowed") {
     return this.d.loans
+      .filter((loan) => loan.direction === direction)
       .map((loan) => ({ loan, status: this.loanStatus(loan) }))
-      .sort((a, b) => Number(a.status.done) - Number(b.status.done) || a.loan.position - b.loan.position || a.loan.createdAt.localeCompare(b.loan.createdAt));
+      .sort((a, b) =>
+        Number(a.status.done) - Number(b.status.done) ||
+        (direction === "lent" ? (a.status.next?.date ?? "9999").localeCompare(b.status.next?.date ?? "9999") : a.loan.position - b.loan.position) ||
+        a.loan.createdAt.localeCompare(b.loan.createdAt),
+      );
   }
 
   loanStatus(l: Loan) {
     return loanStatus(l, this.d.loanPayments, this.today);
   }
 
-  /** Loan payments still owed whose date falls in `period`; the current month also carries what is overdue. */
-  loanPaymentsIn(period: string) {
+  /**
+   * Loan payments still owed whose date falls in `period`; the current month also carries what is overdue. With `"lent"`,
+   * what others are to pay back to you.
+   */
+  loanPaymentsIn(period: string, direction: Loan["direction"] = "borrowed") {
     let s = 0;
     for (const l of this.d.loans) {
+      if (l.direction !== direction) continue;
       const st = this.loanStatus(l);
       if (st.done) continue;
       const when = (date: string) => (period === this.current ? periodOf(date) <= period : periodOf(date) === period);
@@ -682,16 +696,24 @@ export class Finance {
     for (const l of this.d.loans) {
       const st = this.loanStatus(l);
       const n = st.installments.length;
+      const lent = l.direction === "lent";
+      const base = lent
+        ? { kind: "loan_in" as const, title: `Te paga: ${l.lender || l.name}`, href: "/loans?view=lent" }
+        : { kind: "loan" as const, title: `Préstamo: ${l.name}`, href: "/loans" };
       for (const x of st.installments) {
         if (!inMonth(x.date)) continue;
-        const detail = `Pago ${x.number} de ${n}${x.state === "paid" ? " · pagado" : x.state === "partial" ? ` · te faltan ${money(x.owed)}` : ""}`;
-        out.push({ date: x.date, kind: "loan", title: `Préstamo: ${l.name}`, detail, amount: x.amount, href: "/loans" });
+        const missing = lent ? `falta que te pague ${money(x.owed)}` : `te faltan ${money(x.owed)}`;
+        const detail = `Pago ${x.number} de ${n}${x.state === "paid" ? (lent ? " · cobrado" : " · pagado") : x.state === "partial" ? ` · ${missing}` : ""}`;
+        out.push({ ...base, date: x.date, detail, amount: x.amount });
       }
       if (!n && l.dueDate && inMonth(l.dueDate)) {
-        out.push({ date: l.dueDate, kind: "loan", title: `Préstamo: ${l.name}`, detail: st.done ? "Ya lo pagaste" : `Fecha para terminar de pagar · te faltan ${money(st.remaining)}`, amount: st.remaining || st.total, href: "/loans" });
+        const detail = st.done
+          ? (lent ? "Ya te pagó" : "Ya lo pagaste")
+          : lent ? `Fecha acordada para que te pague · falta ${money(st.remaining)}` : `Fecha para terminar de pagar · te faltan ${money(st.remaining)}`;
+        out.push({ ...base, date: l.dueDate, detail, amount: st.remaining || st.total });
       }
     }
-    const order: Record<CalendarEvent["kind"], number> = { due: 0, loan: 1, cutoff: 2, installment_end: 3, bill: 4, subscription: 5, income: 6, goal: 7 };
+    const order: Record<CalendarEvent["kind"], number> = { due: 0, loan: 1, cutoff: 2, installment_end: 3, bill: 4, subscription: 5, income: 6, loan_in: 7, goal: 8 };
     return out.sort((a, b) => a.date.localeCompare(b.date) || order[a.kind] - order[b.kind]);
   }
 
@@ -740,6 +762,18 @@ export class Finance {
       } else if (status.next.days <= 5) {
         const day = Number(status.next.date.slice(8));
         out.push({ ...base, level: "warning", amount: status.next.amount, days: status.next.days, text: `Paga ${status.next.days === 0 ? "hoy" : `el ${day}`}${status.next.number ? ` (pago ${status.next.number} de ${status.installments.length})` : ""}` });
+      }
+    }
+    // Money lent: a reminder to collect, never critical (it is not a debt of yours).
+    for (const { loan, status } of this.loans("lent")) {
+      if (status.done || !status.next) continue;
+      const base = { kind: "loan_in" as const, title: loan.lender || loan.name, href: "/loans?view=lent" };
+      const days = status.next.days;
+      if (status.overdue > 0) {
+        out.push({ ...base, level: "warning", amount: status.overdue, days, text: `Te debe ${money(status.overdue)} atrasados${days < 0 ? ` desde hace ${dayCount(-days)}` : ""}` });
+      } else if (days <= 3) {
+        const day = Number(status.next.date.slice(8));
+        out.push({ ...base, level: "info", amount: status.next.amount, days, text: `Te paga ${days === 0 ? "hoy" : `el ${day}`}${status.next.number ? ` (pago ${status.next.number} de ${status.installments.length})` : ""}` });
       }
     }
     const order = { critical: 0, warning: 1, info: 2 };
@@ -792,7 +826,8 @@ export class Finance {
       const onCard = (r: Recurring) => !!this.card(r.cardId);
       const income =
         proj.filter((x) => x.recurring.type === "income").reduce((s, x) => s + x.amount, 0) +
-        recorded("income", period, i);
+        recorded("income", period, i) +
+        this.loanPaymentsIn(period, "lent");
       const expenses =
         proj.filter((x) => x.recurring.type === "expense" && !onCard(x.recurring)).reduce((s, x) => s + x.amount, 0) +
         recorded("expense", period, i) +

@@ -500,7 +500,7 @@ describe("todayISO", () => {
 
 describe("loans", () => {
   const loan = (x: Partial<Loan> = {}): Loan => ({
-    id: "l1", name: "Préstamo de mi hermano", lender: "", amount: 1_000_000, total: null, date: "2026-03-01", accountId: null,
+    id: "l1", direction: "borrowed", name: "Préstamo de mi hermano", lender: "", amount: 1_000_000, total: null, date: "2026-03-01", accountId: null,
     payments: null, paymentDay: null, firstPeriod: null, dueDate: null, position: 0, notes: "", ...base, ...x,
   });
   const paid = (amount: number, date = "2026-04-01", accountId: string | null = null) => ({ id: crypto.randomUUID(), loanId: "l1", amount, date, accountId, ...base });
@@ -542,5 +542,25 @@ describe("loans", () => {
     const late = new Finance(d, "2026-06-01");
     expect(late.alerts()[0]).toMatchObject({ kind: "loan", level: "critical", amount: 300_000 });
     expect(late.loanPaymentsIn("2026-06")).toBe(600_000);
+  });
+
+  it("money lent leaves its account, collections come back to it and count as income; overdue ones only warn", () => {
+    const acc: Account = { id: "a1", name: "Nómina", type: "debit", openingBalance: 2_000_000, color: "#000", ...base };
+    const d = { ...empty(), cards: [], accounts: [acc] };
+    d.loans.push(loan({ direction: "lent", lender: "Luis", accountId: "a1", payments: 4, paymentDay: 15, firstPeriod: "2026-04" }));
+    d.loanPayments.push(paid(250_000, "2026-04-15", "a1"));
+    const f = new Finance(d, "2026-05-13");
+    expect(f.accountBalance(acc)).toBe(1_250_000);
+    expect(f.loans()).toEqual([]);
+    expect(f.loans("lent")).toHaveLength(1);
+    expect(f.loanPaymentsIn("2026-05")).toBe(0);
+    expect(f.loanPaymentsIn("2026-05", "lent")).toBe(250_000);
+    expect(f.alerts()).toContainEqual(expect.objectContaining({ kind: "loan_in", level: "info", title: "Luis", text: "Te paga el 15 (pago 2 de 4)" }));
+    expect(f.calendar("2026-05")).toContainEqual(expect.objectContaining({ kind: "loan_in", date: "2026-05-15", title: "Te paga: Luis", amount: 250_000 }));
+    const flow = f.cashFlow({ months: 3 }).rows;
+    expect(flow.map((r) => r.income)).toEqual([250_000, 250_000, 250_000]);
+    expect(flow.map((r) => r.expenses)).toEqual([0, 0, 0]);
+    const late = new Finance(d, "2026-06-01");
+    expect(late.alerts()[0]).toMatchObject({ kind: "loan_in", level: "warning", amount: 250_000, text: "Te debe $2,500.00 atrasados desde hace 17 días" });
   });
 });

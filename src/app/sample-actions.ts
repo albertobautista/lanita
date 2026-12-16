@@ -117,16 +117,18 @@ export async function loadSampleData(): Promise<Result> {
     { goalId: emergency.id, amount: $(3_000), date: on(-1, 16), accountId: payroll.id, ...sample },
     { goalId: trip.id, amount: $(6_500), date: on(-2, 16), accountId: payroll.id, ...sample },
   ]);
-  const [carLoan, family] = await db
+  const [carLoan, family, lentToFriend] = await db
     .insert(schema.loans)
     .values([
       { name: "Préstamo personal", lender: "Banco Azul", amount: $(30_000), total: $(36_000), date: on(-4, 10), accountId: payroll.id, payments: 12, paymentDay: 10, firstPeriod: addMonths(current, -3), position: 0, ...sample },
       { name: "Préstamo de mi hermano", lender: "Luis", amount: $(5_000), date: on(-2, 2), dueDate: on(3, 30), position: 1, notes: "Sin intereses", ...sample },
+      { name: "Préstamo para su mudanza", direction: "lent" as const, lender: "Andrea", amount: $(6_000), date: on(-2, 5), accountId: payroll.id, payments: 6, paymentDay: 20, firstPeriod: addMonths(current, -1), position: 0, ...sample },
     ])
     .returning();
   await db.insert(schema.loanPayments).values([
     ...[-3, -2, -1, 0].map((k) => ({ loanId: carLoan.id, amount: $(3_000), date: on(k, 9), accountId: payroll.id, ...sample })).filter((p) => p.date <= today),
     { loanId: family.id, amount: $(1_500), date: on(-1, 28), accountId: cash.id, ...sample },
+    { loanId: lentToFriend.id, amount: $(1_000), date: on(-1, 20), accountId: payroll.id, ...sample },
   ]);
   await db.insert(schema.transfers).values({ fromAccountId: payroll.id, toAccountId: cash.id, amount: $(3_000), date: on(0, 1), description: "Retiro en cajero", ...sample });
 

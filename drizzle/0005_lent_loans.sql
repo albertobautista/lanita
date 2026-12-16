@@ -1,0 +1,1 @@
+ALTER TABLE `loans` ADD `direction` text DEFAULT 'borrowed' NOT NULL;

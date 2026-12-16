@@ -197,17 +197,18 @@ export const contributions = sqliteTable("contributions", {
   isSample: isSample(),
 });
 
-// Money borrowed (from a person or a bank). `total` is what has to be paid back (with any interest); null = the amount
-// borrowed. With `payments`, it is paid in that many equal monthly payments on `paymentDay`, starting in `firstPeriod`;
+// Money borrowed (from a person or a bank) or lent to someone (`direction`). `lender` is the other person: who lent it or
+// who owes it. `total` is what has to be paid back (with any interest); null = the amount borrowed or lent. With `payments`, it is paid in that many equal monthly payments on `paymentDay`, starting in `firstPeriod`;
 // without them, it is paid whenever possible, optionally by `dueDate`. `position` is the order in which to pay them.
 export const loans = sqliteTable("loans", {
   id: id(),
   name: text("name").notNull(),
+  direction: text("direction", { enum: ["borrowed", "lent"] }).notNull().default("borrowed"),
   lender: text("lender").notNull().default(""),
   amount: integer("amount").notNull(),
   total: integer("total"),
   date: text("date").notNull(),
-  // Account where the money arrived, if any: it adds to that account's balance.
+  // Account where the money arrived (borrowed) or left from (lent), if any: it moves that account's balance.
   accountId: text("account_id").references(() => accounts.id),
   payments: integer("payments"),
   paymentDay: integer("payment_day"),
