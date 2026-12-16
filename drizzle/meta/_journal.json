@@ -43,6 +43,13 @@
       "when": 1797437685812,
       "tag": "0005_lent_loans",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797448603372,
+      "tag": "0006_card_payment_notes",
+      "breakpoints": true
     }
   ]
 }

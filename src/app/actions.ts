@@ -251,6 +251,7 @@ const paymentSchema = z.object({
   amount: positive(),
   date,
   accountId: optional,
+  notes: text.max(500).default(""),
 });
 
 export async function recordPayment(_: Result | null, fd: FormData): Promise<Result> {

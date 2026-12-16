@@ -124,6 +124,7 @@ export const cardPayments = sqliteTable(
     amount: integer("amount").notNull(),
     date: text("date").notNull(),
     accountId: text("account_id").references(() => accounts.id),
+    notes: text("notes").notNull().default(""),
     isSample: isSample(),
     createdAt: createdAt(),
   },
