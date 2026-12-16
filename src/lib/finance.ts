@@ -920,7 +920,7 @@ export function shortPeriodLabel(period: string) {
 export function overduePayments(d: Data, today: string, cardId: string) {
   const out: { cardId: string; period: string; amount: number; date: string }[] = [];
   for (let i = 0; i < 240; i++) {
-    const f = new Finance({ ...d, payments: [...d.payments, ...out.map((p, k) => ({ ...p, id: `new-${k}`, accountId: null, isSample: false, createdAt: today }))] }, today);
+    const f = new Finance({ ...d, payments: [...d.payments, ...out.map((p, k) => ({ ...p, id: `new-${k}`, accountId: null, notes: "", isSample: false, createdAt: today }))] }, today);
     const c = f.card(cardId);
     const period = c && f.firstOverduePeriod(c);
     if (!c || !period) break;

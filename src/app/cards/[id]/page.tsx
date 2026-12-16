@@ -190,10 +190,11 @@ export default async function CardStatementPage({ params, searchParams }: { para
           <div className="list">
             {payments.map((p) => (
               <div className="item" key={p.id}>
-                <span>
+                <div>
                   {longDate(p.date)}
                   {p.accountId && <span className="small muted"> · desde {f.account(p.accountId)?.name}</span>}
-                </span>
+                  {p.notes && <div className="small muted">{p.notes}</div>}
+                </div>
                 <span className="row">
                   <b className="num">{money(p.amount)}</b>
                   <ActionButton action={deletePayment.bind(null, p.id)} confirm="¿Borrar este pago?" className="btn ghost sm danger">

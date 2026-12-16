@@ -202,6 +202,9 @@ export function PaymentFields({ cardId, period, amount, accounts, today }: { car
         </Field>
       </div>
       <AccountField accounts={accounts} label="Desde la cuenta" />
+      <Field label="Notas (opcional)">
+        <input name="notes" maxLength={500} placeholder="Pago desde la app del banco, referencia 1234…" />
+      </Field>
     </>
   );
 }

@@ -16,7 +16,7 @@ const expense = (x: Partial<Transaction> = {}): Transaction => ({
   id: crypto.randomUUID(), type: "expense", date: "2026-03-10", amount: 100_000, category: "Súper", description: "", accountId: null,
   cardId: "t1", recurringId: null, period: null, source: "manual", ...base, ...x,
 });
-const payment = (x: Partial<CardPayment>): CardPayment => ({ id: crypto.randomUUID(), cardId: "t1", period: "2026-04", amount: 0, date: "2026-04-20", accountId: null, ...base, ...x });
+const payment = (x: Partial<CardPayment>): CardPayment => ({ id: crypto.randomUUID(), cardId: "t1", period: "2026-04", amount: 0, date: "2026-04-20", accountId: null, notes: "", ...base, ...x });
 const empty = (): Data => ({
   accounts: [], cards: [card()], purchases: [], recurring: [], prices: [], transactions: [], payments: [], bankStatements: [], dueDates: [],
   transfers: [], budgets: [], goals: [], contributions: [], loans: [], loanPayments: [],
@@ -224,7 +224,7 @@ describe("card statement", () => {
     expect(payments.map((p) => p.period)).toEqual(["2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10"]);
     expect(payments.every((p) => p.amount === 100_000)).toBe(true);
     expect(payments[0].date).toBe("2026-02-02");
-    d.payments.push(...payments.map((p, i) => ({ ...p, id: `p${i}`, accountId: null, ...base })));
+    d.payments.push(...payments.map((p, i) => ({ ...p, id: `p${i}`, accountId: null, notes: "", ...base })));
     const f = new Finance(d, today);
     expect(f.statement(d.cards[0], "2026-10").status).toBe("paid");
     expect(f.statement(d.cards[0], "2026-11").noInterestPayment).toBe(100_000);
