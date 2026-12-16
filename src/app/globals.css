@@ -301,6 +301,7 @@ td .row { flex-wrap: nowrap; justify-content: flex-end; }
 .k-income { --k: var(--inc); }
 .k-goal { --k: var(--good); }
 .k-loan { --k: var(--bad); }
+.k-loan_in { --k: var(--good); }
 .dot[class*="k-"], .cal-dots > i { background: var(--k); }
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .cal-wd { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; text-align: center; padding-bottom: 4px; }
@@ -374,8 +375,10 @@ details.plan[open] > summary::before { transform: rotate(45deg) translate(-2px, 
 fieldset.subfields { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 12px; margin: 0; display: grid; gap: 8px; min-width: 0; }
 fieldset.subfields legend { font-size: 13px; font-weight: 600; color: var(--muted); padding: 0 4px; }
 .fields3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.fields3 > * { min-width: 0; }
 .fields3 input { min-width: 0; width: 100%; box-sizing: border-box; }
 .loan-head { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; }
+.loan-head.unranked { grid-template-columns: 1fr auto; }
 .loan-rank { width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center; font-family: var(--f-num); font-weight: 700; background: var(--accent-soft); color: var(--accent); }
 .loan-move { display: inline-flex; gap: 2px; }
 .loan-move .btn { min-width: 32px; padding-inline: 0; }

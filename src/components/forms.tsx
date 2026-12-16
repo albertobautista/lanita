@@ -206,27 +206,29 @@ export function PaymentFields({ cardId, period, amount, accounts, today }: { car
   );
 }
 
-export function LoanFields({ loan, accounts, today }: { loan?: Loan; accounts: Account[]; today: string }) {
+export function LoanFields({ loan, direction = loan?.direction ?? "borrowed", accounts, today }: { loan?: Loan; direction?: Loan["direction"]; accounts: Account[]; today: string }) {
+  const lent = direction === "lent";
   return (
     <>
       {loan && <input type="hidden" name="id" value={loan.id} />}
+      <input type="hidden" name="direction" value={direction} />
       <div className="fields2">
         <Field label="Nombre">
-          <input name="name" defaultValue={loan?.name} placeholder="Préstamo para el coche" required />
+          <input name="name" defaultValue={loan?.name} placeholder={lent ? "Préstamo a Luis para su mudanza" : "Préstamo para el coche"} required />
         </Field>
-        <Field label="¿Quién te prestó? (opcional)">
-          <input name="lender" defaultValue={loan?.lender} placeholder="Mi hermano, Banco Azul…" />
+        <Field label={lent ? "¿A quién le prestaste?" : "¿Quién te prestó? (opcional)"}>
+          <input name="lender" defaultValue={loan?.lender} placeholder={lent ? "Mi primo Luis" : "Mi hermano, Banco Azul…"} required={lent} />
         </Field>
       </div>
       <div className="fields2">
-        <MoneyField label="Te prestaron" name="amount" value={toPesos(loan?.amount)} />
-        <MoneyField label="Pagas en total (con intereses, opcional)" name="total" value={toPesos(loan?.total)} required={false} />
+        <MoneyField label={lent ? "Le prestaste" : "Te prestaron"} name="amount" value={toPesos(loan?.amount)} />
+        <MoneyField label={lent ? "Te paga en total (con intereses, opcional)" : "Pagas en total (con intereses, opcional)"} name="total" value={toPesos(loan?.total)} required={false} />
       </div>
       <div className="fields2">
-        <Field label="Fecha en que lo recibiste">
+        <Field label={lent ? "Fecha en que se lo diste" : "Fecha en que lo recibiste"}>
           <input name="date" type="date" defaultValue={loan?.date ?? today} required />
         </Field>
-        <AccountField accounts={accounts} value={loan?.accountId} label="Llegó a la cuenta (opcional)" />
+        <AccountField accounts={accounts} value={loan?.accountId} label={lent ? "Salió de la cuenta (opcional)" : "Llegó a la cuenta (opcional)"} />
       </div>
       <fieldset className="subfields">
         <legend>Pagos mensuales (opcional)</legend>
@@ -242,13 +244,17 @@ export function LoanFields({ loan, accounts, today }: { loan?: Loan; accounts: A
           </Field>
         </div>
       </fieldset>
-      <Field label="Fecha para terminar de pagar (opcional)">
+      <Field label={lent ? "Fecha acordada para que te pague (opcional)" : "Fecha para terminar de pagar (opcional)"}>
         <input name="dueDate" type="date" defaultValue={loan?.dueDate ?? ""} />
       </Field>
       <Field label="Notas (opcional)">
         <input name="notes" defaultValue={loan?.notes} placeholder="Acordamos sin intereses" />
       </Field>
-      <p className="hint">Con pagos mensuales, Lanita reparte el total en pagos iguales y te avisa de cada uno. Si no, págalo cuando puedas; con fecha límite te avisa cuando se acerque.</p>
+      <p className="hint">
+        {lent
+          ? "Con pagos mensuales, Lanita reparte el total en pagos iguales y te recuerda cuándo te toca cobrar. Si no, anota los abonos cuando lleguen; con fecha acordada te avisa si se atrasa."
+          : "Con pagos mensuales, Lanita reparte el total en pagos iguales y te avisa de cada uno. Si no, págalo cuando puedas; con fecha límite te avisa cuando se acerque."}
+      </p>
     </>
   );
 }
