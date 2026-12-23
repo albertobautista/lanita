@@ -53,7 +53,7 @@ header.top { display: flex; flex-wrap: wrap; align-items: end; justify-content: 
 .iconbtn { border: 0; background: transparent; color: var(--ink); width: 34px; height: 34px; border-radius: 999px; cursor: pointer; font-size: 18px; }
 .iconbtn:hover { background: var(--accent-soft); }
 
-nav.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+nav.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
 nav.tabs button { border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; padding: 10px 14px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 nav.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
 
@@ -163,7 +163,15 @@ body { margin: 0; }
 a { color: var(--accent); }
 nav.tabs a { color: var(--muted); font-weight: 600; font-size: 14px; padding: 10px 10px; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; text-decoration: none; }
 nav.tabs a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
-nav.tabs a.secondary { font-weight: 500; }
+.tabs-more { position: relative; display: flex; }
+nav.tabs .tabs-more > button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; font-size: 14px; padding: 10px; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; cursor: pointer; }
+nav.tabs .tabs-more > button:hover, nav.tabs a:hover { color: var(--ink); }
+nav.tabs .tabs-more > button[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
+nav.tabs .tabs-more > button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.tabs-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 12; min-width: 200px; padding: 4px; display: grid; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); }
+nav.tabs .tabs-menu a { border-bottom: 0; margin: 0; padding: 9px 12px; border-radius: 6px; color: var(--ink); font-size: 14px; font-weight: 500; text-decoration: none; }
+nav.tabs .tabs-menu a:hover, nav.tabs .tabs-menu a:focus-visible { background: var(--accent-soft); }
+nav.tabs .tabs-menu a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .tabs-sep { flex: none; width: 1px; margin: 10px 6px; background: var(--line); }
 
 /* Summary: one figure up front, the parts that make it below */
@@ -262,6 +270,18 @@ td .row { flex-wrap: nowrap; justify-content: flex-end; }
   table.stack > tbody > tr > td[data-label] { text-align: left; }
   table.stack > tbody > tr > td[data-label]::before { content: attr(data-label); display: block; font-family: var(--f-body); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
   table.stack td .row { justify-content: flex-start; flex-wrap: wrap; }
+
+  /* Month by month: month and what is left on top, the three figures in a row below */
+  table.stack.monthly > tbody > tr { grid-template-columns: repeat(3, 1fr); }
+  table.stack.monthly td.month-cell { grid-column: span 2; font-weight: 600; }
+  table.stack.monthly td.end-cell { grid-row: 1; grid-column: 3; text-align: right; }
+  table.stack.monthly td[data-label] { font-size: 13px; }
+
+  /* Summary figures: two per row instead of one tall column */
+  .kpis { grid-template-columns: 1fr 1fr; }
+  .kpi { padding: 12px 14px; }
+  .kpi .v { font-size: 21px; }
+  .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 
 /* Months ahead: one bar per month around a zero line, green when money is left, red when it falls short */
@@ -346,10 +366,10 @@ a.cal-day:hover, a.cal-day:focus-visible { border-color: var(--accent); backgrou
 .segbar > i.paid { background: var(--plan); }
 .segbar > i.billed { background: repeating-linear-gradient(-45deg, var(--plan) 0 3px, color-mix(in srgb, var(--plan) 35%, transparent) 3px 6px); }
 details.plan { margin-top: 6px; }
-details.plan > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0; }
-details.plan > summary::-webkit-details-marker { display: none; }
-details.plan > summary::before { content: ""; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; margin-right: 2px; }
-details.plan[open] > summary::before { transform: rotate(45deg) translate(-2px, -1px); }
+details > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::before { content: ""; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; margin-right: 2px; }
+details[open] > summary::before { transform: rotate(45deg) translate(-2px, -1px); }
 .plan-next { font-weight: 500; }
 .plan-next b { color: var(--ink); font-weight: 600; }
 .plan-steps { --plan: var(--accent); list-style: none; margin: 8px 0 4px; padding: 0; display: grid; }
@@ -369,7 +389,7 @@ details.plan[open] > summary::before { transform: rotate(45deg) translate(-2px, 
 .plan-step.billed .plan-sub { color: var(--warn); font-weight: 600; }
 .plan-amount { font-weight: 600; white-space: nowrap; }
 .plan-step.paid .plan-title, .plan-step.paid .plan-amount { color: var(--muted); font-weight: 500; }
-@media (prefers-reduced-motion: reduce) { details.plan > summary::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) { details > summary::before { transition: none; } }
 
 /* Loans: payment order and their own timeline states */
 fieldset.subfields { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 12px; margin: 0; display: grid; gap: 8px; min-width: 0; }

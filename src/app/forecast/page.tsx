@@ -118,7 +118,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Sea
       <section className="panel">
         <h2>Mes a mes</h2>
         <div className="tablewrap">
-          <table style={{ whiteSpace: "nowrap" }}>
+          <table className="stack monthly" style={{ whiteSpace: "nowrap" }}>
             <thead>
               <tr>
                 <th>Mes</th>
@@ -132,12 +132,12 @@ export default async function ForecastPage({ searchParams }: { searchParams: Sea
             <tbody>
               {rows.map((r) => (
                 <tr key={r.period}>
-                  <td style={{ textTransform: "capitalize" }}>{shortMonthYear(r.period)}</td>
-                  <td className="r num">{money(r.income)}</td>
-                  <td className="r num">−&nbsp;{money(r.expenses)}</td>
-                  <td className="r num">−&nbsp;{money(r.cards)}</td>
-                  {check && <td className="r num">{r.purchase ? `−\u00a0${money(r.purchase)}` : "—"}</td>}
-                  <td className={`r num ${r.end < 0 ? "neg" : ""}`}>
+                  <td className="month-cell" style={{ textTransform: "capitalize" }}>{shortMonthYear(r.period)}</td>
+                  <td className="r num" data-label="Ingresos">{money(r.income)}</td>
+                  <td className="r num" data-label="Gastos">−&nbsp;{money(r.expenses)}</td>
+                  <td className="r num" data-label="Tarjetas">−&nbsp;{money(r.cards)}</td>
+                  {check && <td className="r num" data-label="Esta compra">{r.purchase ? `−\u00a0${money(r.purchase)}` : "—"}</td>}
+                  <td className={`r num end-cell ${r.end < 0 ? "neg" : ""}`}>
                     <b>{money(r.end)}</b>
                   </td>
                 </tr>

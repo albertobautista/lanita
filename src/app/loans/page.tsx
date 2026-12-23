@@ -162,7 +162,7 @@ function LoanCard({ loan, s, rank, count, history, accounts, today, f }: {
 
       {s.installments.length > 0 && <Schedule s={s} lent={lent} />}
       {history.length > 0 && (
-        <details>
+        <details className="plan">
           <summary>
             {lent ? "Pagos recibidos" : "Pagos hechos"} ({history.length})
           </summary>

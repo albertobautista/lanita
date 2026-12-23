@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 type Section = { href: string; label: string; short?: string; icon?: ReactNode };
 
@@ -37,10 +37,29 @@ const isActive = (href: string, path: string) => (href === "/" ? path === "/" : 
 export function Nav() {
   const path = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
-  useEffect(() => setMoreOpen(false), [path]);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setMoreOpen(false);
+    setMenuOpen(false);
+  }, [path]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onClick = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    document.addEventListener("mousedown", onClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
   if (path === "/login") return null;
   const current = (href: string) => (isActive(href, path) ? "page" : undefined);
-  const inSecondary = SECONDARY.some((s) => isActive(s.href, path));
+  const activeSecondary = SECONDARY.find((s) => isActive(s.href, path));
+  const inSecondary = Boolean(activeSecondary);
 
   return (
     <>
@@ -51,11 +70,24 @@ export function Nav() {
           </Link>
         ))}
         <span className="tabs-sep" aria-hidden="true" />
-        {SECONDARY.map((s) => (
-          <Link key={s.href} href={s.href} aria-current={current(s.href)} className="secondary">
-            {s.label}
-          </Link>
-        ))}
+        {/* The rest share one menu, so new sections never push tabs off screen */}
+        <div className="tabs-more" ref={menuRef}>
+          <button type="button" aria-expanded={menuOpen} aria-haspopup="true" aria-current={inSecondary ? "page" : undefined} onClick={() => setMenuOpen((o) => !o)}>
+            {activeSecondary ? activeSecondary.label : "Más secciones"}
+            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+              <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+          {menuOpen && (
+            <div className="tabs-menu">
+              {SECONDARY.map((s) => (
+                <Link key={s.href} href={s.href} aria-current={current(s.href)}>
+                  {s.label}
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
       </nav>
 
       <nav className="bottombar" aria-label="Secciones">
