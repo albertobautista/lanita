@@ -295,7 +295,7 @@ export type CashFlow = {
 
 export type Alert = {
   level: "critical" | "warning" | "info";
-  kind: "card" | "limit" | "budget" | "bill" | "subscription" | "loan" | "loan_in";
+  kind: "card" | "cutoff" | "limit" | "budget" | "bill" | "subscription" | "loan" | "loan_in";
   /** What it is about: a card, a bill, a budget. */
   title: string;
   text: string;
@@ -308,6 +308,8 @@ export type Alert = {
   color?: string;
 };
 
+/** How many days ahead an upcoming cutoff shows in the alerts. */
+const CUTOFF_NOTICE_DAYS = 7;
 const dayCount = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
 
 export class Finance {
@@ -730,6 +732,21 @@ export class Finance {
         if (st.status === "due_soon") out.push({ ...card, level: "warning", text: `Paga ${st.daysUntilDue === 0 ? "hoy" : `antes del ${day}`} para no generar intereses` });
         if (st.status === "advance" && st.daysUntilDue <= 5) {
           out.push({ ...card, level: "warning", text: `Ya pagaste ${money(st.paid)}; te faltan ${money(st.remaining)} ${st.daysUntilDue === 0 ? "hoy" : `antes del ${day}`} para no generar intereses` });
+        }
+      }
+      // Next cutoff within a week: a heads-up of what the statement carries so far, so big purchases can wait a few days.
+      const next = [this.current, addMonths(this.current, 1), addMonths(this.current, 2)]
+        .map((period) => this.statement(c, period))
+        .find((st) => st.cutoffDate >= this.today);
+      if (next) {
+        const days = daysBetween(this.today, next.cutoffDate);
+        if (days <= CUTOFF_NOTICE_DAYS) {
+          const total = next.chargesTotal + next.installmentsTotal;
+          const when = days === 0 ? "Corta hoy" : days === 1 ? "Corta mañana" : `Corta el ${Number(next.cutoffDate.slice(8))}`;
+          out.push({
+            kind: "cutoff", level: "info", title: c.name, color: c.color, href: `/cards/${c.id}?month=${next.period}`, days,
+            text: `${when}; llevas ${money(total)} en este corte`,
+          });
         }
       }
       const u = c.creditLimit > 0 ? this.used(c) / c.creditLimit : 0;

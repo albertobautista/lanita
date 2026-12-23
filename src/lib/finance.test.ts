@@ -386,6 +386,19 @@ describe("alerts", () => {
     expect(alert).toMatchObject({ level: "warning", title: "Amex Gold", text: "Paga antes del 17 para no generar intereses", days: 1, amount: 150_000 });
     expect(new Finance(d, "2026-11-17").alerts().find((a) => a.kind === "card")?.text).toBe("Paga hoy para no generar intereses");
   });
+  it("shows the card's next cutoff in the week before, with what the statement carries so far", () => {
+    const d = empty();
+    d.cards[0] = card({ name: "Amex Gold", cutoffDay: 28, dueDay: 17 });
+    d.transactions.push(expense({ date: "2026-11-29", amount: 120_000 }), expense({ date: "2026-12-10", amount: 30_000 }));
+    expect(new Finance(d, "2026-12-20").alerts().some((a) => a.kind === "cutoff")).toBe(false);
+    expect(new Finance(d, "2026-12-23").alerts().find((a) => a.kind === "cutoff")).toMatchObject({
+      level: "info", title: "Amex Gold", text: "Corta el 28; llevas $1,500.00 en este corte", days: 5, href: "/cards/t1?month=2027-01",
+    });
+    expect(new Finance(d, "2026-12-27").alerts().find((a) => a.kind === "cutoff")?.text).toBe("Corta mañana; llevas $1,500.00 en este corte");
+    expect(new Finance(d, "2026-12-28").alerts().find((a) => a.kind === "cutoff")?.text).toBe("Corta hoy; llevas $1,500.00 en este corte");
+    // The day after, the next cutoff is a month away.
+    expect(new Finance(d, "2026-12-29").alerts().some((a) => a.kind === "cutoff")).toBe(false);
+  });
   it("warns about a fixed bill paid from an account like a card payment", () => {
     const d = empty();
     d.recurring.push({
