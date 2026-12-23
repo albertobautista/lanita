@@ -409,3 +409,45 @@ fieldset.subfields legend { font-size: 13px; font-weight: 600; color: var(--mute
 .plan-step.overdue .plan-sub { color: var(--bad); font-weight: 600; }
 .plan-step.partial .plan-mark { border-color: var(--warn); color: var(--warn); background: var(--warn-soft); }
 @media (max-width: 560px) { .fields3 { grid-template-columns: 1fr 1fr; } }
+
+/* Installments: "¿Cuándo me libero?" chart, stacked by card */
+.outlook { display: grid; gap: 4px; margin-top: 10px; }
+.outlook-col { display: grid; grid-template-rows: auto 120px auto; gap: 6px; text-align: center; border-radius: 8px; padding: 6px 2px; min-width: 0; }
+.outlook-col.now { background: var(--accent-soft); }
+.outlook-v { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.outlook-plot { display: flex; align-items: end; justify-content: center; border-bottom: 1px solid var(--muted); min-height: 0; }
+.outlook-stack { display: flex; flex-direction: column-reverse; width: min(30px, 75%); min-height: 2px; border-radius: 4px 4px 0 0; overflow: hidden; }
+.outlook-stack > i { flex-basis: 0; min-height: 1px; }
+.outlook-m { font-size: 12px; color: var(--muted); text-transform: capitalize; display: grid; justify-items: center; gap: 3px; }
+.outlook-col.now .outlook-m { color: var(--ink); font-weight: 700; }
+.outlook-free { display: inline-block; width: 7px; height: 7px; border-radius: 99px; background: var(--good); flex: none; }
+.outlook-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.outlook-list li { display: flex; align-items: baseline; gap: 8px; }
+@media (prefers-reduced-motion: no-preference) { .outlook-stack { transition: height .4s ease; } }
+@media (max-width: 520px) {
+  .outlook { gap: 1px; }
+  .outlook-col { grid-template-rows: auto 96px auto; padding: 4px 0; }
+  .outlook-v { font-size: 10px; }
+  .outlook-m { font-size: 11px; }
+}
+
+/* Installments: finished plans folded, title inline with the chevron */
+details.finished > summary h2 { margin: 0; }
+
+/* Installments on phones: a compact card with the figures first and the calendar last */
+@media (max-width: 720px) {
+  table.stack.msi > tbody > tr { grid-template-columns: 1fr auto; }
+  table.stack.msi td.c-name { grid-column: 1; grid-row: 1; }
+  table.stack.msi td.c-menu { grid-column: 2; grid-row: 1; align-self: start; }
+  table.stack.msi td.c-installment { grid-column: 1; grid-row: 2; }
+  table.stack.msi td.c-left { grid-column: 2; grid-row: 2; text-align: right; }
+  table.stack.msi td.c-left::before { text-align: right; }
+  table.stack.msi td.c-progress { grid-column: 1 / -1; grid-row: 3; }
+  table.stack.msi td.c-plan { grid-column: 1 / -1; grid-row: 4; }
+}
+.plan-label::after { content: " ·"; }
+@media (max-width: 720px) { .plan-label { display: none; } }
+.msi-name { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 4px 8px; }
+/* Dark cards (black metal) still read on a dark background */
+.outlook-stack { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent); }
+.outlook-stack > i:not(:last-child) { border-top: 1px solid var(--surface); }
