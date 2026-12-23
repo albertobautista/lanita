@@ -267,6 +267,22 @@ describe("automatic deferral of big purchases", () => {
     expect(f.installmentsIn("2026-05")).toBe(380_000);
   });
 
+  it("the outlook shows installments by month and when each plan frees up money", () => {
+    const d = setup();
+    d.purchases.push(purchase({ id: "tv", description: "Tele", amount: 120_000, months: 2, date: "2026-03-10" }));
+    const f = new Finance(d, "2026-04-01");
+    const out = f.installmentOutlook(5);
+    expect(out.map((r) => r.period)).toEqual(["2026-04", "2026-05", "2026-06", "2026-07", "2026-08"]);
+    expect(out.map((r) => r.total)).toEqual([180_000 + 60_000, 380_000 + 60_000, 380_000, 200_000, 0]);
+    expect(out[1].byCard.get("t1")).toBe(440_000);
+    // The TV's last installment is in May, so June frees it; July frees April's plan, August May's.
+    expect(out[2].freed.map((x) => x.purchase.id)).toEqual(["tv"]);
+    expect(out[2].freedTotal).toBe(60_000);
+    expect(out[3].freedTotal).toBe(180_000);
+    expect(out[4].freedTotal).toBe(200_000);
+    expect(out[0].freed).toEqual([]);
+  });
+
   it("the credit used still counts the whole purchases", () => {
     const f = new Finance(setup(), "2026-04-01");
     expect(f.used(f.d.cards[0])).toBe(300_000 + 240_000 + 239_999 + 600_000);

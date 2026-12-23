@@ -512,6 +512,29 @@ export class Finance {
     return s;
   }
 
+  /**
+   * Installments month by month from the current period: the total, what each card adds, and the plans whose last
+   * installment was the month before (the money that month frees up compared with the previous one).
+   */
+  installmentOutlook(months = 12) {
+    const periods = periodRange(this.current, months);
+    const rows = periods.map((period) => ({ period, total: 0, byCard: new Map<string, number>(), freed: [] as { purchase: Purchase; amount: number }[] }));
+    const at = new Map(rows.map((r) => [r.period, r]));
+    for (const p of this.allPurchases()) {
+      const schedule = this.schedule(p);
+      for (const x of schedule) {
+        const r = at.get(x.period);
+        if (!r) continue;
+        r.total += x.amount;
+        r.byCard.set(p.cardId, (r.byCard.get(p.cardId) ?? 0) + x.amount);
+      }
+      const last = schedule.at(-1);
+      const after = last && at.get(addMonths(last.period, 1));
+      if (last && after && after !== rows[0]) after.freed.push({ purchase: p, amount: last.amount });
+    }
+    return rows.map((r) => ({ ...r, freedTotal: r.freed.reduce((s, x) => s + x.amount, 0) }));
+  }
+
   /** Month a transaction counts in: card expenses count when their statement is due, everything else on its date. */
   countingPeriod(t: Pick<Transaction, "type" | "date" | "cardId">) {
     const c = t.type === "expense" ? this.card(t.cardId) : undefined;
