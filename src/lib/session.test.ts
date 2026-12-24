@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPassword, createSessionToken, isAuthEnabled, safeNextPath, SESSION_DAYS, verifySessionToken } from "./session";
+import { checkPassword, createSessionToken, isAuthEnabled, safeNextPath, SESSION_DAYS, verifySessionToken, verifyWidgetKey, widgetKey } from "./session";
 
 const env = { password: "lana-segura", secret: "un-secreto-largo" };
 const now = Date.UTC(2026, 9, 20);
@@ -41,5 +41,19 @@ describe("login", () => {
     expect(safeNextPath("/\\evil.com")).toBe("/");
     expect(safeNextPath("https://evil.com")).toBe("/");
     expect(safeNextPath(null)).toBe("/");
+  });
+});
+
+describe("widget key", () => {
+  it("is only accepted when it matches, and changes with the password", () => {
+    const key = widgetKey(env)!;
+    expect(verifyWidgetKey(key, env)).toBe(true);
+    expect(verifyWidgetKey(key.slice(1), env)).toBe(false);
+    expect(verifyWidgetKey(null, env)).toBe(false);
+    expect(verifyWidgetKey(key, { ...env, password: "otra" })).toBe(false);
+    expect(widgetKey({ password: "" })).toBeNull();
+  });
+  it("can't be used as a login session", () => {
+    expect(verifySessionToken(widgetKey(env)!, now, env)).toBe(false);
   });
 });

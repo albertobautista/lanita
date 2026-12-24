@@ -36,6 +36,10 @@ Los datos quedan en `data/lanita.db` (SQLite).
 
 Es una app de una sola persona: entras con la contraseña de `APP_PASSWORD` y el navegador queda recordado 30 días (botón **Salir** para cerrar sesión). Cambiar `APP_PASSWORD` o `APP_SECRET` cierra todas las sesiones abiertas. Después de 5 intentos fallidos hay que esperar 15 minutos. En local, si dejas `APP_PASSWORD` vacía, entras sin contraseña.
 
+## Widget para iPhone
+
+En **Más › Widget para iPhone** está el script para [Scriptable](https://scriptable.app) y los pasos para instalarlo. El widget muestra lo que te queda este mes, el próximo pago de tarjeta y el próximo corte. Lee `/api/widget` con una clave de solo lectura que sale de `APP_PASSWORD` y `APP_SECRET`, así que no necesita otra variable; si cambias cualquiera de las dos, la clave cambia.
+
 ## Estructura
 
 - `src/lib/finance.ts`: toda la lógica financiera (pura, con pruebas en `finance.test.ts`).

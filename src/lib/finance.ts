@@ -308,6 +308,17 @@ export type Alert = {
   color?: string;
 };
 
+type WidgetItem = { card: string; color: string; amount: number; date: string; days: number };
+export type WidgetSummary = {
+  today: string;
+  period: string;
+  /** "Te queda este mes", the same figure as the summary screen. */
+  left: number;
+  nextPayment: (WidgetItem & { overdue: boolean }) | null;
+  /** What the statement carries so far, in `amount`. */
+  nextCutoff: WidgetItem | null;
+};
+
 /** How many days ahead an upcoming cutoff shows in the alerts. */
 const CUTOFF_NOTICE_DAYS = 7;
 const dayCount = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
@@ -818,6 +829,31 @@ export class Finance {
     }
     const order = { critical: 0, warning: 1, info: 2 };
     return out.sort((a, b) => order[a.level] - order[b.level] || (a.days ?? 99) - (b.days ?? 99));
+  }
+
+  /**
+   * The few figures the iPhone widget shows: what is left this month, the next card payment still owed
+   * (an overdue one first) and the next cutoff. Amounts in cents; `days` counts from today.
+   */
+  widgetSummary(): WidgetSummary {
+    const payments = this.d.cards.flatMap((c) =>
+      [addMonths(this.current, -1), this.current, addMonths(this.current, 1)]
+        .map((period) => this.statement(c, period))
+        .filter((st) => st.remaining > 0)
+        .map((st) => ({ card: c.name, color: c.color, amount: st.remaining, date: st.dueDate, days: st.daysUntilDue, overdue: st.status === "overdue" })),
+    );
+    const cutoffs = this.d.cards.flatMap((c) => {
+      const st = [this.current, addMonths(this.current, 1), addMonths(this.current, 2)].map((p) => this.statement(c, p)).find((x) => x.cutoffDate >= this.today);
+      return st ? [{ card: c.name, color: c.color, amount: st.chargesTotal + st.installmentsTotal, date: st.cutoffDate, days: daysBetween(this.today, st.cutoffDate) }] : [];
+    });
+    const byDate = (a: { date: string }, b: { date: string }) => a.date.localeCompare(b.date);
+    return {
+      today: this.today,
+      period: this.current,
+      left: this.monthSummary(this.current).expectedBalance,
+      nextPayment: payments.sort(byDate)[0] ?? null,
+      nextCutoff: cutoffs.sort(byDate)[0] ?? null,
+    };
   }
 
   /** Money in debit and cash accounts today (savings accounts are counted apart, as money already put away). */

@@ -40,6 +40,22 @@ export function verifySessionToken(token: string | undefined, now = Date.now(), 
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
+/**
+ * Read-only key for the iPhone widget, which can't keep the login cookie. It is derived from the same secret
+ * and password, so it needs no setting of its own, and changing APP_PASSWORD or APP_SECRET replaces it.
+ */
+export function widgetKey(e: AuthEnv = env()): string | null {
+  return e.password ? sign("widget:v1", e).toString("base64url") : null;
+}
+
+export function verifyWidgetKey(given: string | null | undefined, e: AuthEnv = env()): boolean {
+  const key = widgetKey(e);
+  if (!key || !given) return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(key);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 /** Only same-site paths, so the login can't be used to bounce someone to another website. */
 export function safeNextPath(next: unknown): string {
   return typeof next === "string" && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") && !next.startsWith("/login") ? next : "/";

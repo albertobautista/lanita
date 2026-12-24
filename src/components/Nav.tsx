@@ -30,6 +30,7 @@ const SECONDARY: Section[] = [
   { href: "/loans", label: "Préstamos" },
   { href: "/forecast", label: "Proyección" },
   { href: "/simulator", label: "Simulador" },
+  { href: "/widget", label: "Widget para iPhone" },
 ];
 
 const isActive = (href: string, path: string) => (href === "/" ? path === "/" : path.startsWith(href));
