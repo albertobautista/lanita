@@ -3,7 +3,7 @@ import { Fragment } from "react";
 import { EmptyState, Kpi, MonthPicker, PageHeader, StatusPill } from "@/components/ui";
 import { cardBackground } from "@/lib/catalogs";
 import type { CalendarEvent } from "@/lib/finance";
-import { money, moneyShort } from "@/lib/format";
+import { money } from "@/lib/format";
 import { getFinance, monthParam, type SearchParams } from "@/lib/page-helpers";
 import { dateInPeriod, daysInMonth } from "@/lib/periods";
 
@@ -46,8 +46,7 @@ const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 /** "Pago Oro" instead of "Pago de Oro": short enough for a calendar cell. */
 const chipText = (e: CalendarEvent) => e.title.replace(/^(Pago|Corte) de /, "$1 ").replace(/^Terminas de pagar /, "Fin ").replace(/^Meta: /, "").replace(/^Préstamo: /, "").replace(/^Te paga: /, "Cobro ");
 
-/** Kinds that move money this month, the same ones the totals at the top add up. */
-const OUT: CalendarEvent["kind"][] = ["due", "bill", "subscription", "loan"];
+/** Money that comes in, shown with a plus. */
 const IN: CalendarEvent["kind"][] = ["income", "loan_in"];
 const isIn = (e: CalendarEvent) => IN.includes(e.kind);
 
@@ -72,7 +71,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
   const blanks = (first + 6) % 7;
   const days = Array.from({ length: daysInMonth(month) }, (_, i) => dateInPeriod(month, i + 1));
 
-  const sum = (kinds: CalendarEvent["kind"][], list = events) => list.filter((e) => kinds.includes(e.kind)).reduce((s, e) => s + (e.amount ?? 0), 0);
+  const sum = (kinds: CalendarEvent["kind"][]) => events.filter((e) => kinds.includes(e.kind)).reduce((s, e) => s + (e.amount ?? 0), 0);
   const kindsInMonth = new Set(events.map((e) => e.kind));
   const dates = [...byDate.keys()];
   // On the current month, mark where "today" falls in the list when nothing happens that day.
@@ -105,8 +104,6 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
           ))}
           {days.map((date) => {
             const list = byDate.get(date) ?? [];
-            const out = sum(OUT, list);
-            const inc = sum(IN, list);
             const weekend = (blanks + Number(date.slice(8)) - 1) % 7 >= 5;
             const className = `cal-day${date === f.today ? " today" : ""}${date < f.today ? " past" : ""}${weekend ? " weekend" : ""}`;
             const body = (
@@ -117,7 +114,6 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
                     <span key={i} className={`cal-chip k-${e.kind}`}>
                       {e.color ? <span className="cal-chip-card" style={{ background: cardBackground(e.color) }} /> : <Icon kind={e.kind} size={12} />}
                       <span className="cal-chip-t">{chipText(e)}</span>
-                      {e.amount != null && OUT.concat(IN).includes(e.kind) && <span className="cal-chip-a">{moneyShort(e.amount)}</span>}
                     </span>
                   ))}
                   {list.length > 3 && <span className="cal-more">+{list.length - 3} más</span>}
@@ -130,11 +126,6 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
                   ))}
                   {list.length > 3 && <b>+{list.length - 3}</b>}
                 </span>
-                {(out > 0 || inc > 0) && (
-                  <span className={`cal-sum${inc > out ? " pos" : ""}`} aria-hidden="true">
-                    {inc > out ? `+${moneyShort(inc - out)}` : moneyShort(out - inc)}
-                  </span>
-                )}
               </>
             );
             return list.length ? (
