@@ -115,16 +115,20 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
                 <span className="cal-chips">
                   {list.slice(0, 3).map((e, i) => (
                     <span key={i} className={`cal-chip k-${e.kind}`}>
+                      {e.color ? <span className="cal-chip-card" style={{ background: cardBackground(e.color) }} /> : <Icon kind={e.kind} size={12} />}
                       <span className="cal-chip-t">{chipText(e)}</span>
                       {e.amount != null && OUT.concat(IN).includes(e.kind) && <span className="cal-chip-a">{moneyShort(e.amount)}</span>}
                     </span>
                   ))}
                   {list.length > 3 && <span className="cal-more">+{list.length - 3} más</span>}
                 </span>
-                <span className="cal-dots" aria-hidden="true">
-                  {list.slice(0, 4).map((e, i) => (
-                    <i key={i} className={`k-${e.kind}`} />
+                <span className="cal-icons" aria-hidden="true">
+                  {list.slice(0, 3).map((e, i) => (
+                    <i key={i} className={`k-${e.kind}`}>
+                      <Icon kind={e.kind} size={9} />
+                    </i>
                   ))}
+                  {list.length > 3 && <b>+{list.length - 3}</b>}
                 </span>
                 {(out > 0 || inc > 0) && (
                   <span className={`cal-sum${inc > out ? " pos" : ""}`} aria-hidden="true">
@@ -147,7 +151,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
         <div className="legend">
           {Object.entries(KINDS).filter(([kind]) => kindsInMonth.has(kind as CalendarEvent["kind"])).map(([kind, label]) => (
             <span key={kind}>
-              <i className={`dot k-${kind}`} />
+              <i className={`k-icon k-${kind}`}>
+                <Icon kind={kind as CalendarEvent["kind"]} size={11} />
+              </i>
               {label}
             </span>
           ))}
