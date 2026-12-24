@@ -429,6 +429,31 @@ describe("alerts", () => {
   });
 });
 
+describe("widget summary", () => {
+  it("shows what is left, the next payment still owed and the next cutoff across cards", () => {
+    const d = empty();
+    d.cards = [card({ id: "t1", name: "Amex Gold", cutoffDay: 28, dueDay: 17 }), card({ id: "t2", name: "Azul", cutoffDay: 10, dueDay: 30 })];
+    d.transactions.push(
+      expense({ cardId: "t1", date: "2026-11-20", amount: 150_000 }), // paid on Dec 17
+      expense({ cardId: "t1", date: "2026-12-05", amount: 40_000 }), // Jan 17, cutoff Dec 28
+      expense({ cardId: "t2", date: "2026-12-02", amount: 70_000 }), // Dec 30, cutoff Dec 10
+    );
+    d.payments.push(payment({ cardId: "t1", period: "2026-12", amount: 150_000, date: "2026-12-15" }));
+    const w = new Finance(d, "2026-12-23").widgetSummary();
+    expect(w).toMatchObject({ today: "2026-12-23", period: "2026-12" });
+    expect(w.nextPayment).toMatchObject({ card: "Azul", amount: 70_000, date: "2026-12-30", days: 7, overdue: false });
+    expect(w.nextCutoff).toMatchObject({ card: "Amex Gold", amount: 40_000, date: "2026-12-28", days: 5 });
+    expect(w.left).toBe(new Finance(d, "2026-12-23").monthSummary("2026-12").expectedBalance);
+  });
+  it("puts an overdue payment first and has nothing to show without cards", () => {
+    const d = empty();
+    d.transactions.push(expense({ date: "2026-11-02", amount: 50_000 })); // due Nov 25, never paid
+    expect(new Finance(d, "2026-12-01").widgetSummary().nextPayment).toMatchObject({ date: "2026-11-25", overdue: true, days: -6 });
+    d.cards = [];
+    expect(new Finance(d, "2026-12-01").widgetSummary()).toMatchObject({ nextPayment: null, nextCutoff: null });
+  });
+});
+
 describe("simulator and best card", () => {
   it("a new purchase lowers available credit and adds to upcoming payments", () => {
     const d = empty();

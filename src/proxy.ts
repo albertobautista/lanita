@@ -5,6 +5,8 @@ import { isAuthEnabled, SESSION_COOKIE, verifySessionToken } from "@/lib/session
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (pathname === "/login") return NextResponse.next();
+  // The iPhone widget can't log in: its route checks its own read-only key (see src/app/api/widget/route.ts).
+  if (pathname === "/api/widget") return NextResponse.next();
 
   // A published app without a password would be open to anyone, so production refuses to run that way.
   if (!isAuthEnabled()) {
