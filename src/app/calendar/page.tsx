@@ -3,7 +3,7 @@ import { Fragment } from "react";
 import { EmptyState, Kpi, MonthPicker, PageHeader, StatusPill } from "@/components/ui";
 import { cardBackground } from "@/lib/catalogs";
 import type { CalendarEvent } from "@/lib/finance";
-import { money } from "@/lib/format";
+import { money, moneyShort } from "@/lib/format";
 import { getFinance, monthParam, type SearchParams } from "@/lib/page-helpers";
 import { dateInPeriod, daysInMonth } from "@/lib/periods";
 
@@ -25,6 +25,15 @@ const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 /** "Pago Oro" instead of "Pago de Oro": short enough for a calendar cell. */
 const chipText = (e: CalendarEvent) => e.title.replace(/^(Pago|Corte) de /, "$1 ").replace(/^Terminas de pagar /, "Fin ").replace(/^Meta: /, "").replace(/^Préstamo: /, "").replace(/^Te paga: /, "Cobro ");
 
+/** Kinds that move money this month, the same ones the totals at the top add up. */
+const OUT: CalendarEvent["kind"][] = ["due", "bill", "subscription", "loan"];
+const IN: CalendarEvent["kind"][] = ["income", "loan_in"];
+const isIn = (e: CalendarEvent) => IN.includes(e.kind);
+
+function weekday(date: string) {
+  return new Date(`${date}T12:00:00`).toLocaleDateString("es-MX", { weekday: "short" }).replace(".", "");
+}
+
 function dayLabel(date: string) {
   const s = new Date(`${date}T12:00:00`).toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" });
   return s.charAt(0).toUpperCase() + s.slice(1);
@@ -42,7 +51,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
   const blanks = (first + 6) % 7;
   const days = Array.from({ length: daysInMonth(month) }, (_, i) => dateInPeriod(month, i + 1));
 
-  const sum = (kinds: CalendarEvent["kind"][]) => events.filter((e) => kinds.includes(e.kind)).reduce((s, e) => s + (e.amount ?? 0), 0);
+  const sum = (kinds: CalendarEvent["kind"][], list = events) => list.filter((e) => kinds.includes(e.kind)).reduce((s, e) => s + (e.amount ?? 0), 0);
+  const kindsInMonth = new Set(events.map((e) => e.kind));
+  const dates = [...byDate.keys()];
+  // On the current month, mark where "today" falls in the list when nothing happens that day.
+  const todayGap = dates.includes(f.today) || !dates.length || f.today.slice(0, 7) !== month ? -1 : dates.findIndex((d) => d > f.today);
   const cardPayments = sum(["due"]);
   const fixed = sum(["bill", "subscription", "loan"]);
   const income = sum(["income", "loan_in"]);
@@ -71,14 +84,18 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
           ))}
           {days.map((date) => {
             const list = byDate.get(date) ?? [];
-            const className = `cal-day${date === f.today ? " today" : ""}${date < f.today ? " past" : ""}`;
+            const out = sum(OUT, list);
+            const inc = sum(IN, list);
+            const weekend = (blanks + Number(date.slice(8)) - 1) % 7 >= 5;
+            const className = `cal-day${date === f.today ? " today" : ""}${date < f.today ? " past" : ""}${weekend ? " weekend" : ""}`;
             const body = (
               <>
                 <span className="cal-n">{Number(date.slice(8))}</span>
                 <span className="cal-chips">
                   {list.slice(0, 3).map((e, i) => (
                     <span key={i} className={`cal-chip k-${e.kind}`}>
-                      {chipText(e)}
+                      <span className="cal-chip-t">{chipText(e)}</span>
+                      {e.amount != null && OUT.concat(IN).includes(e.kind) && <span className="cal-chip-a">{moneyShort(e.amount)}</span>}
                     </span>
                   ))}
                   {list.length > 3 && <span className="cal-more">+{list.length - 3} más</span>}
@@ -88,6 +105,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
                     <i key={i} className={`k-${e.kind}`} />
                   ))}
                 </span>
+                {(out > 0 || inc > 0) && (
+                  <span className={`cal-sum${inc > out ? " pos" : ""}`} aria-hidden="true">
+                    {inc > out ? `+${moneyShort(inc - out)}` : moneyShort(out - inc)}
+                  </span>
+                )}
               </>
             );
             return list.length ? (
@@ -102,7 +124,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
           })}
         </div>
         <div className="legend">
-          {Object.entries(KINDS).map(([kind, label]) => (
+          {Object.entries(KINDS).filter(([kind]) => kindsInMonth.has(kind as CalendarEvent["kind"])).map(([kind, label]) => (
             <span key={kind}>
               <i className={`dot k-${kind}`} />
               {label}
@@ -119,32 +141,42 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
           </EmptyState>
         ) : (
           <div className="agenda">
-            {[...byDate.entries()].map(([date, list]) => (
-              <Fragment key={date}>
-                <h3 id={`d-${date}`} className={`agenda-day${date < f.today ? " past" : ""}`}>
-                  {dayLabel(date)}
-                  {date === f.today && <span className="pill neutral">Hoy</span>}
-                </h3>
-                {list.map((e, i) => (
-                  <div key={i} className={`agenda-row${date < f.today ? " past" : ""}`}>
-                    {e.color ? <span className="swatch" style={{ background: cardBackground(e.color) }} /> : <span className={`swatch k-${e.kind}`} />}
-                    <div className="agenda-main">
-                      <Link href={e.href}>
-                        <b>{e.title}</b>
-                      </Link>
-                      <div className="small muted">
-                        <span className={`kind k-${e.kind}`}>{KINDS[e.kind]}</span>
-                        {e.detail && ` · ${e.detail}`}
-                      </div>
+            {[...byDate.entries()].map(([date, list], idx) => {
+              const past = date < f.today;
+              return (
+                <Fragment key={date}>
+                  {idx === todayGap && (
+                    <div className="agenda-now">
+                      <span>Hoy</span> Nada programado
                     </div>
-                    <div className="amt">
-                      {e.amount != null && <span className={`num${e.kind === "income" ? " pos" : ""}`}>{money(e.amount)}</span>}
-                      {e.statement && e.statement.noInterestPayment > 0 && <StatusPill st={e.statement} />}
+                  )}
+                  <div id={`d-${date}`} className={`agenda-group${past ? " past" : ""}${date === f.today ? " today" : ""}`} aria-label={dayLabel(date)}>
+                    <div className="agenda-date">
+                      <b>{Number(date.slice(8))}</b>
+                      <span>{date === f.today ? "Hoy" : weekday(date)}</span>
+                    </div>
+                    <div className="agenda-list">
+                      {list.map((e, i) => (
+                        <div key={i} className="agenda-row">
+                          {e.color ? <span className="swatch" style={{ background: cardBackground(e.color) }} /> : <span className={`swatch k-${e.kind}`} />}
+                          <div className="agenda-main">
+                            <Link href={e.href}>
+                              <b>{e.title}</b>
+                            </Link>
+                            <div className="small muted">
+                              <span className={`kind k-${e.kind}`}>{KINDS[e.kind]}</span>
+                              {e.detail && ` · ${e.detail}`}
+                            </div>
+                            {e.statement && e.statement.noInterestPayment > 0 && <StatusPill st={e.statement} />}
+                          </div>
+                          {e.amount != null && <span className={`amt num${isIn(e) ? " pos" : ""}`}>{isIn(e) ? `+${money(e.amount)}` : money(e.amount)}</span>}
+                        </div>
+                      ))}
                     </div>
                   </div>
-                ))}
-              </Fragment>
-            ))}
+                </Fragment>
+              );
+            })}
           </div>
         )}
       </section>
