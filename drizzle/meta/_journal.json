@@ -50,6 +50,13 @@
       "when": 1797448603372,
       "tag": "0006_card_payment_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798322438054,
+      "tag": "0007_gasoline_category",
+      "breakpoints": true
     }
   ]
 }

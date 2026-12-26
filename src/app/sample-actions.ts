@@ -69,7 +69,7 @@ export async function loadSampleData(): Promise<Result> {
     const v = ((k * 37) % 5 + 5) % 5;
     txs.push(
       { type: "expense", description: "Súper", amount: $(3_200 + v * 180), date: on(k, 9), category: "Súper", cardId: gold.id, ...sample },
-      { type: "expense", description: "Gasolina", amount: $(1_800), date: on(k, 18), category: "Transporte", cardId: classic.id, ...sample },
+      { type: "expense", description: "Gasolina", amount: $(1_800), date: on(k, 18), category: "Gasolina", cardId: classic.id, ...sample },
       { type: "expense", description: "Comidas fuera", amount: $(2_100 + v * 250), date: on(k, 21), category: "Comida", accountId: cash.id, ...sample },
       { type: "expense", description: "Luz", amount: $(420), date: on(k, 6), category: "Servicios", accountId: payroll.id, ...sample },
     );
