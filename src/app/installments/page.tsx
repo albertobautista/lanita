@@ -251,7 +251,9 @@ function InstallmentOutlook({ f }: { f: Finance }) {
   return (
     <section className="panel">
       <h2>¿Cuándo me libero?</h2>
-      <p className="small muted">Lo que pagas de mensualidades cada mes, por tarjeta, en miles de pesos.</p>
+      <p className="small muted">
+        Lo que pagas de mensualidades cada mes, por tarjeta<span className="outlook-unit">, en miles de pesos</span>.
+      </p>
       <div className="outlook" style={{ gridTemplateColumns: `repeat(${rows.length}, minmax(0, 1fr))` }}>
         {rows.map((r) => {
           const tip = `${shortMonthYear(r.period)}: ${money(r.total)}${r.freedTotal > 0 ? ` · liberas ${money(r.freedTotal)}` : ""}`;
@@ -280,9 +282,14 @@ function InstallmentOutlook({ f }: { f: Finance }) {
           {frees.slice(0, 4).map((r) => (
             <li key={r.period}>
               <span className="outlook-free" aria-hidden />
-              <span>
-                En <b>{capitalize(monthName(r.period))}</b> liberas <b className="num">{money(r.freedTotal)}</b>
-                <span className="small muted"> · termina {r.freed.map((x) => x.purchase.description).join(", ")}</span>
+              <span className="outlook-item">
+                <span className="outlook-item-head">
+                  <span>
+                    En <b>{capitalize(monthName(r.period))}</b> liberas
+                  </span>
+                  <b className="num">{money(r.freedTotal)}</b>
+                </span>
+                <span className="outlook-item-sub small muted">Termina {r.freed.map((x) => x.purchase.description).join(", ")}</span>
               </span>
             </li>
           ))}
