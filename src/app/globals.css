@@ -475,3 +475,6 @@ details.finished > summary h2 { margin: 0; }
 @keyframes snow-fall { from { transform: translate(0, 0); } 50% { transform: translate(10px, 115px); } to { transform: translate(-4px, 230px); } }
 @media (prefers-reduced-motion: reduce) { .snow { display: none; } }
 @media (max-width: 380px) { .season-greeting { display: none; } }
+
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.catfilter { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 6px 10px; font-size: 13px; font-weight: 600; max-width: 100%; }

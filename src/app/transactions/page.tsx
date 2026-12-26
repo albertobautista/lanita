@@ -2,6 +2,7 @@ import Link from "next/link";
 import { deleteTransaction, saveTransaction } from "@/app/actions";
 import { ActionButton } from "@/components/ActionButton";
 import { ActionForm } from "@/components/ActionForm";
+import { CategoryFilter } from "@/components/CategoryFilter";
 import { Dialog } from "@/components/Dialog";
 import { RowMenu } from "@/components/RowMenu";
 import { TransactionFields } from "@/components/forms";
@@ -24,17 +25,27 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const filter = param(sp, "type") === "income" || param(sp, "type") === "expense" ? param(sp, "type")! : "all";
   const { accounts, cards } = f.d;
   const inMonth = f.d.transactions.filter((t) => periodOf(t.date) === month);
-  const list = inMonth
-    .filter((t) => filter === "all" || t.type === filter)
+  const ofType = inMonth.filter((t) => filter === "all" || t.type === filter);
+  const counts = new Map<string, number>();
+  for (const t of ofType) counts.set(t.category, (counts.get(t.category) ?? 0) + 1);
+  const category = param(sp, "category") ?? "";
+  // Keep the chosen category listed even when this month or type has none of it.
+  if (category && !counts.has(category)) counts.set(category, 0);
+  const categories = [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name, "es"));
+  const list = ofType
+    .filter((t) => !category || t.category === category)
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
   const income = inMonth.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
   const expenses = inMonth.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+  const listTotal = list.reduce((s, t) => s + (t.type === "income" ? t.amount : -t.amount), 0);
+  const typeParam: Record<string, string> = filter === "all" ? {} : { type: filter };
+  const categoryParam: Record<string, string> = category ? { category } : {};
   const canRecord = accounts.length + cards.length > 0;
 
   return (
     <>
       <PageHeader title="Ingresos y gastos">
-        <MonthPicker path="/transactions" month={month} extra={filter === "all" ? {} : { type: filter }} />
+        <MonthPicker path="/transactions" month={month} extra={{ ...typeParam, ...categoryParam }} />
         {accounts.length > 0 && (
           <Dialog trigger="Nuevo ingreso" title="Nuevo ingreso" className="btn">
             <ActionForm action={saveTransaction}>
@@ -64,21 +75,33 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       </div>
 
       <section className="panel">
-        <div className="seg" role="group" aria-label="Filtrar">
-          {FILTERS.map(([value, label]) => (
-            <Link
-              key={value}
-              href={`/transactions?${new URLSearchParams(value === "all" ? { month } : { month, type: value })}`}
-              className="btn ghost sm"
-              aria-pressed={filter === value}
-              style={filter === value ? { background: "var(--accent-soft)", color: "var(--accent)" } : undefined}
-            >
-              {label}
-            </Link>
-          ))}
+        <div className="filters">
+          <div className="seg" role="group" aria-label="Filtrar">
+            {FILTERS.map(([value, label]) => (
+              <Link
+                key={value}
+                href={`/transactions?${new URLSearchParams({ month, ...(value === "all" ? {} : { type: value }), ...categoryParam })}`}
+                className="btn ghost sm"
+                aria-pressed={filter === value}
+                style={filter === value ? { background: "var(--accent-soft)", color: "var(--accent)" } : undefined}
+              >
+                {label}
+              </Link>
+            ))}
+          </div>
+          <CategoryFilter options={categories} selected={category} params={{ month, ...typeParam }} />
+          {category && (
+            <span className="small muted">
+              {list.length} {list.length === 1 ? "movimiento" : "movimientos"} ·{" "}
+              <b className={`num ${listTotal > 0 ? "pos" : ""}`}>
+                {listTotal > 0 ? "+" : listTotal < 0 ? "−" : ""}
+                {money(Math.abs(listTotal))}
+              </b>
+            </span>
+          )}
         </div>
         {list.length === 0 ? (
-          <EmptyState title="Sin movimientos en este mes" />
+          <EmptyState title={category ? `Sin movimientos de ${category} en este mes` : "Sin movimientos en este mes"} />
         ) : (
           <div className="tablewrap">
             <table className="stack">
