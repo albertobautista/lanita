@@ -5,6 +5,7 @@ import { LogoutButton } from "@/components/LogoutButton";
 import { Nav } from "@/components/Nav";
 import { QuickAdd } from "@/components/QuickAdd";
 import { SampleBanner } from "@/components/SampleBanner";
+import { SeasonBrand, Snowfall } from "@/components/Season";
 import { ToastProvider } from "@/components/Toast";
 import { isAuthEnabled } from "@/lib/session";
 import "./globals.css";
@@ -28,10 +29,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <ToastProvider>
+          <Snowfall />
           <div className="wrap">
             <div className="row between">
               <Link href="/" className="brand">
                 Lanita
+                <SeasonBrand />
               </Link>
               <div className="row">
                 <QuickAdd />
