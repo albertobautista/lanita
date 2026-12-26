@@ -233,6 +233,12 @@ type Status = Row["s"];
 const thousands = (cents: number) => (cents >= 100_000 ? `${(cents / 100_000).toLocaleString("es-MX", { maximumFractionDigits: 1 })}k` : String(Math.round(cents / 100)));
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** A card's color for the chart: very dark cards (black, graphite) would vanish on the dark theme, so they get a color that follows it. */
+function chartColor(color: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 48 ? `var(--chart-dark, ${color})` : color;
+}
+
 /** Flags plans about to end: one installment left, or two. */
 function EndingPill({ s }: { s: Status }) {
   if (!s.active) return null;
@@ -248,6 +254,8 @@ function InstallmentOutlook({ f }: { f: Finance }) {
   const max = Math.max(...rows.map((r) => r.total));
   if (max <= 0) return null;
   const frees = rows.filter((r) => r.freedTotal > 0);
+  // Only the cards that show up in the chart get a legend entry.
+  const shown = f.d.cards.filter((c) => rows.some((r) => r.byCard.get(c.id)));
   return (
     <section className="panel">
       <h2>¿Cuándo me libero?</h2>
@@ -265,7 +273,7 @@ function InstallmentOutlook({ f }: { f: Finance }) {
                   {f.d.cards
                     .filter((c) => r.byCard.get(c.id))
                     .map((c) => (
-                      <i key={c.id} style={{ flexGrow: r.byCard.get(c.id), background: cardBackground(c.color) }} />
+                      <i key={c.id} style={{ flexGrow: r.byCard.get(c.id), background: chartColor(c.color) }} />
                     ))}
                 </span>
               </span>
@@ -277,6 +285,16 @@ function InstallmentOutlook({ f }: { f: Finance }) {
           );
         })}
       </div>
+      {shown.length > 1 && (
+        <ul className="outlook-legend" aria-label="Tarjetas">
+          {shown.map((c) => (
+            <li key={c.id}>
+              <i style={{ background: chartColor(c.color) }} aria-hidden />
+              {c.name}
+            </li>
+          ))}
+        </ul>
+      )}
       {frees.length > 0 && (
         <ul className="outlook-list">
           {frees.slice(0, 4).map((r) => (
