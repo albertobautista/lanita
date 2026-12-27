@@ -196,6 +196,12 @@ export function chargeInPeriod(r: Recurring, prices: RecurringPrice[], period: s
   return currentPrice(prices, r.id, period);
 }
 
+/** Month whose price a list should show: the current one, the first month if it has not started yet, or the last month if it was canceled. */
+export function displayPeriod(r: Recurring, period: string) {
+  if (r.endPeriod && r.endPeriod < period) return r.endPeriod;
+  return period < r.startPeriod ? r.startPeriod : period;
+}
+
 export function monthlyEquivalentCost(r: Recurring, prices: RecurringPrice[], period: string) {
   if (r.endPeriod && r.endPeriod < period) return 0;
   const price = currentPrice(prices, r.id, period < r.startPeriod ? r.startPeriod : period);

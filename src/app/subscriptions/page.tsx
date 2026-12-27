@@ -7,7 +7,7 @@ import { RowMenu } from "@/components/RowMenu";
 import { RecurringFields } from "@/components/forms";
 import { EmptyState, Field, Kpi, MoneyField, PageHeader } from "@/components/ui";
 import type { Recurring } from "@/db/schema";
-import { currentPrice, monthlyEquivalentCost, nextCharge, type Finance } from "@/lib/finance";
+import { currentPrice, displayPeriod, monthlyEquivalentCost, nextCharge, type Finance } from "@/lib/finance";
 import { longDate, money, shortDate, shortMonthYear, toPesos } from "@/lib/format";
 import { getFinance } from "@/lib/page-helpers";
 
@@ -80,7 +80,8 @@ function Section({ title, items, f }: { title: string; items: Recurring[]; f: Fi
       <h2>{title}</h2>
       <div className="list">
         {items.map((r) => {
-          const price = currentPrice(prices, r.id, r.endPeriod && r.endPeriod < f.current ? r.endPeriod : f.current);
+          const price = currentPrice(prices, r.id, displayPeriod(r, f.current));
+          const upcoming = r.startPeriod > f.current;
           const next = nextCharge(r, prices, f.today);
           const history = prices.filter((p) => p.recurringId === r.id).sort((a, b) => b.startPeriod.localeCompare(a.startPeriod));
           const via = f.card(r.cardId)?.name ?? f.account(r.accountId)?.name;
@@ -92,6 +93,7 @@ function Section({ title, items, f }: { title: string; items: Recurring[]; f: Fi
                 <div className="small muted">
                   {r.category} · {r.frequency === "yearly" ? "anual" : "mensual"}, día {r.day}
                   {via && ` · ${via}`}
+                  {upcoming && ` · empieza ${shortMonthYear(r.startPeriod)}`}
                   {next && !canceled && ` · próximo cobro ${next.date.slice(0, 4) === f.today.slice(0, 4) ? shortDate(next.date) : longDate(next.date)}`}
                   {r.endPeriod && ` · ${canceled ? "último cobro" : "se cobra hasta"} ${shortMonthYear(r.endPeriod)}`}
                 </div>
@@ -123,7 +125,7 @@ function Section({ title, items, f }: { title: string; items: Recurring[]; f: Fi
                         <div className="fields2">
                           <MoneyField label={r.type === "income" ? "Monto nuevo" : "Precio nuevo"} name="amount" value={toPesos(price)} />
                           <Field label="Desde">
-                            <input name="startPeriod" type="month" defaultValue={f.current} required />
+                            <input name="startPeriod" type="month" defaultValue={upcoming ? r.startPeriod : f.current} required />
                           </Field>
                         </div>
                       </ActionForm>
