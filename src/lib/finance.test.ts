@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Account, Card, CardPayment, Loan, Purchase, Recurring, RecurringPrice, Transaction } from "@/db/schema";
-import { chargeInPeriod, Finance, loanSchedule, loanStatus, nextCharge, overduePayments, paymentPeriod, pendingOccurrences, purchaseSchedule, type Data } from "./finance";
+import { chargeInPeriod, currentPrice, displayPeriod, Finance, loanSchedule, loanStatus, nextCharge, overduePayments, paymentPeriod, pendingOccurrences, purchaseSchedule, type Data } from "./finance";
 import { addMonths, todayISO } from "./periods";
 
 const base = { isSample: false, createdAt: "2026-01-01" };
@@ -347,6 +347,15 @@ describe("recurring charges and subscriptions", () => {
     expect(chargeInPeriod(a, prices, "2026-03")).toBe(19_900);
     expect(chargeInPeriod(a, prices, "2026-04")).toBe(0);
     expect(chargeInPeriod(a, prices, "2027-03")).toBe(21_900);
+  });
+  it("shows the starting price of one that has not started yet", () => {
+    const later = { ...r, startPeriod: "2027-01" };
+    const laterPrices = [{ ...prices[0], startPeriod: "2027-01" }];
+    expect(currentPrice(laterPrices, "r1", "2026-12")).toBe(0);
+    expect(displayPeriod(later, "2026-12")).toBe("2027-01");
+    expect(currentPrice(laterPrices, "r1", displayPeriod(later, "2026-12"))).toBe(19_900);
+    expect(displayPeriod(r, "2026-12")).toBe("2026-12");
+    expect(displayPeriod({ ...r, endPeriod: "2026-05" }, "2026-12")).toBe("2026-05");
   });
   it("generates the missing occurrences up to today, only once", () => {
     const pending = pendingOccurrences({ recurring: [r], prices, transactions: [] }, "2026-03-14");
