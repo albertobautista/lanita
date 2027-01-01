@@ -1,6 +1,6 @@
 import "server-only";
 import { db, schema } from "@/db";
-import { Finance, pendingOccurrences, type Data } from "./finance";
+import { Finance, paidByHand, pendingOccurrences, type Data } from "./finance";
 import { todayISO } from "./periods";
 
 async function readAll(): Promise<Data> {
@@ -44,6 +44,8 @@ async function syncRecurring(d: Data, today: string) {
         recurringId: p.recurring.id,
         period: p.period,
         source: "recurring" as const,
+        // Months from before the bill was added are history, not something still to pay.
+        awaitingPayment: paidByHand(p.recurring) && p.date >= p.recurring.createdAt.slice(0, 10),
         isSample: p.recurring.isSample,
       })),
     )

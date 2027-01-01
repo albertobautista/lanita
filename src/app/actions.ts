@@ -6,9 +6,9 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { COLORS, UNIDENTIFIED_CATEGORY } from "@/lib/catalogs";
 import { loadFinance } from "@/lib/data";
-import { cutoffDate, dueDate, overduePayments } from "@/lib/finance";
+import { chargeInPeriod, cutoffDate, dueDate, overduePayments } from "@/lib/finance";
 import { toCents } from "@/lib/format";
-import { addMonths, daysBetween, isPeriod, periodOf, todayISO } from "@/lib/periods";
+import { addMonths, dateInPeriod, daysBetween, isPeriod, periodOf, todayISO } from "@/lib/periods";
 
 export type Result = { ok: boolean; message?: string; error?: string };
 
@@ -444,6 +444,31 @@ export async function deleteRecurring(id: string, withHistory: boolean): Promise
   await db.delete(schema.recurringPrices).where(eq(schema.recurringPrices.recurringId, id));
   await db.delete(schema.recurring).where(eq(schema.recurring.id, id));
   return done("Borrado");
+}
+
+/** Marks a fixed bill as paid from its alert: the charge already recorded, or the upcoming one paid ahead of time. */
+export async function markBillPaid(pay: { transactionId: string } | { recurringId: string; period: string }): Promise<Result> {
+  return attempt(async () => {
+    if ("transactionId" in pay) {
+      await db.update(schema.transactions).set({ awaitingPayment: false }).where(eq(schema.transactions.id, pay.transactionId));
+      return done("Marcado como pagado");
+    }
+    if (!isPeriod(pay.period)) return { ok: false, error: "Mes inválido" };
+    const [r] = await db.select().from(schema.recurring).where(eq(schema.recurring.id, pay.recurringId));
+    if (!r) return { ok: false, error: "No encontré el cargo" };
+    const prices = await db.select().from(schema.recurringPrices).where(eq(schema.recurringPrices.recurringId, r.id));
+    const amount = chargeInPeriod(r, prices, pay.period);
+    if (!amount) return { ok: false, error: "Ese mes no tiene cargo" };
+    // Recorded on its usual date, so it counts in the same month; the alert and the automatic record skip it from now on.
+    await db
+      .insert(schema.transactions)
+      .values({
+        type: "expense", date: dateInPeriod(pay.period, r.day), amount, category: r.category, description: r.description,
+        accountId: r.accountId, cardId: r.cardId, recurringId: r.id, period: pay.period, source: "recurring", isSample: r.isSample,
+      })
+      .onConflictDoUpdate({ target: [schema.transactions.recurringId, schema.transactions.period], set: { awaitingPayment: false } });
+    return done("Marcado como pagado");
+  });
 }
 
 // ---------- budgets and goals ----------

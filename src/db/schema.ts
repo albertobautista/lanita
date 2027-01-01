@@ -109,6 +109,8 @@ export const transactions = sqliteTable(
     period: text("period"),
     // "difference": a gap against the bank statement recorded from the card page; it is already part of that statement.
     source: text("source", { enum: ["manual", "imported", "chat", "recurring", "difference"] }).notNull().default("manual"),
+    // A fixed bill paid by hand, recorded on its date but not yet marked as paid: it stays in the alerts until it is.
+    awaitingPayment: integer("awaiting_payment", { mode: "boolean" }).notNull().default(false),
     isSample: isSample(),
     createdAt: createdAt(),
   },

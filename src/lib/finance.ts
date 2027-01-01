@@ -208,6 +208,9 @@ export function monthlyEquivalentCost(r: Recurring, prices: RecurringPrice[], pe
   return r.frequency === "yearly" ? Math.round(price / 12) : price;
 }
 
+/** A fixed bill paid by hand (not a subscription, not charged to a card): it waits to be marked as paid. */
+export const paidByHand = (r: Pick<Recurring, "type" | "isSubscription" | "cardId">) => r.type === "expense" && !r.isSubscription && !r.cardId;
+
 export function nextCharge(r: Recurring, prices: RecurringPrice[], today: string) {
   for (let i = 0; i < 24; i++) {
     const period = addMonths(periodOf(today), i);
@@ -312,6 +315,8 @@ export type Alert = {
   days?: number;
   /** Card color, to show its swatch. */
   color?: string;
+  /** A fixed bill paid by hand that can be marked as paid from the alert: its recorded transaction, or the charge still to come. */
+  pay?: { transactionId: string } | { recurringId: string; period: string };
 };
 
 type WidgetItem = { card: string; color: string; amount: number; date: string; days: number };
@@ -797,9 +802,18 @@ export class Finance {
       if (b.level === "over") out.push({ kind: "budget", level: "warning", title, text: b.spent > b.budget.amount ? `Te pasaste por ${money(b.spent - b.budget.amount)}` : "Ya usaste todo", href: "/budgets" });
       else if (b.level === "warning") out.push({ kind: "budget", level: "info", title, text: `Llevas el ${Math.round(b.pct * 100)} %`, href: "/budgets" });
     }
+    const recorded = new Set(this.d.transactions.filter((t) => t.recurringId && t.period).map((t) => `${t.recurringId}|${t.period}`));
     for (const r of this.d.recurring.filter((r) => r.type === "expense")) {
+      if (paidByHand(r)) {
+        // Past charges not marked as paid stay until they are; today's one is still on time.
+        for (const t of this.d.transactions.filter((t) => t.recurringId === r.id && t.awaitingPayment && t.date <= this.today)) {
+          const days = daysBetween(this.today, t.date);
+          const text = days === 0 ? "Paga hoy" : `Venció el ${shortDate(t.date)}; ¿ya lo pagaste?`;
+          out.push({ kind: "bill", level: days < 0 ? "critical" : "warning", title: r.description, href: "/subscriptions", amount: t.amount, days, text, pay: { transactionId: t.id } });
+        }
+      }
       const next = nextCharge(r, this.d.prices, this.today);
-      if (!next) continue;
+      if (!next || recorded.has(`${r.id}|${periodOf(next.date)}`)) continue;
       const days = daysBetween(this.today, next.date);
       const day = Number(next.date.slice(8));
       const base = { title: r.description, href: "/subscriptions", amount: next.amount, days };
@@ -807,7 +821,8 @@ export class Finance {
       if (r.isSubscription) {
         if (days <= 3) out.push({ ...base, kind: "subscription", level: "info", text: `Se cobra el ${day}` });
       } else if (days <= 5) {
-        out.push({ ...base, kind: "bill", level: "warning", text: `${r.cardId ? "Se cobra" : "Paga"} el ${day}` });
+        const pay = paidByHand(r) ? { recurringId: r.id, period: periodOf(next.date) } : undefined;
+        out.push({ ...base, kind: "bill", level: "warning", text: `${r.cardId ? "Se cobra" : "Paga"} el ${day}`, pay });
       }
     }
     for (const { loan, status } of this.loans()) {

@@ -57,6 +57,13 @@
       "when": 1798322438054,
       "tag": "0007_gasoline_category",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798835377939,
+      "tag": "0008_bill_awaiting_payment",
+      "breakpoints": true
     }
   ]
 }
