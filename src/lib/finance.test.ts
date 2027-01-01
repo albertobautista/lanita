@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Account, Card, CardPayment, Loan, Purchase, Recurring, RecurringPrice, Transaction } from "@/db/schema";
-import { chargeInPeriod, currentPrice, displayPeriod, Finance, loanSchedule, loanStatus, nextCharge, overduePayments, paymentPeriod, pendingOccurrences, purchaseSchedule, type Data } from "./finance";
+import { chargeInPeriod, currentPrice, displayPeriod, Finance, loanSchedule, loanStatus, nextCharge, overduePayments, paidByHand, paymentPeriod, pendingOccurrences, purchaseSchedule, type Data } from "./finance";
 import { addMonths, todayISO } from "./periods";
 
 const base = { isSample: false, createdAt: "2026-01-01" };
@@ -14,7 +14,7 @@ const purchase = (x: Partial<Purchase> = {}): Purchase => ({
 });
 const expense = (x: Partial<Transaction> = {}): Transaction => ({
   id: crypto.randomUUID(), type: "expense", date: "2026-03-10", amount: 100_000, category: "Súper", description: "", accountId: null,
-  cardId: "t1", recurringId: null, period: null, source: "manual", ...base, ...x,
+  cardId: "t1", recurringId: null, period: null, source: "manual", awaitingPayment: false, ...base, ...x,
 });
 const payment = (x: Partial<CardPayment>): CardPayment => ({ id: crypto.randomUUID(), cardId: "t1", period: "2026-04", amount: 0, date: "2026-04-20", accountId: null, notes: "", ...base, ...x });
 const empty = (): Data => ({
@@ -432,9 +432,46 @@ describe("alerts", () => {
     });
     d.prices.push({ id: "p1", recurringId: "r1", startPeriod: "2026-01", amount: 800_000 });
     const f = new Finance(d, "2026-10-20");
-    expect(f.alerts()).toContainEqual({ kind: "bill", level: "warning", title: "Renta", text: "Paga el 22", href: "/subscriptions", amount: 800_000, days: 2 });
+    expect(f.alerts()).toContainEqual({
+      kind: "bill", level: "warning", title: "Renta", text: "Paga el 22", href: "/subscriptions", amount: 800_000, days: 2, pay: { recurringId: "r1", period: "2026-10" },
+    });
     expect(new Finance(d, "2026-10-16").alerts()).toEqual([]);
     expect(f.monthSummary("2026-10").projectedExpenses).toBe(800_000);
+  });
+});
+
+describe("fixed bills marked as paid", () => {
+  const rent = (d: Data) => {
+    d.recurring.push({
+      id: "r1", type: "expense", isSubscription: false, description: "Camioneta", category: "Auto", frequency: "monthly", day: 4,
+      yearlyMonth: null, accountId: "a1", cardId: null, startPeriod: "2026-01", endPeriod: null, canceledOn: null, ...base,
+    });
+    d.prices.push({ id: "p1", recurringId: "r1", startPeriod: "2026-01", amount: 582_700 });
+  };
+  const bills = (d: Data, today: string) => new Finance(d, today).alerts().filter((a) => a.kind === "bill");
+  it("only bills paid by hand wait to be marked as paid", () => {
+    expect(paidByHand({ type: "expense", isSubscription: false, cardId: null })).toBe(true);
+    expect(paidByHand({ type: "expense", isSubscription: false, cardId: "t1" })).toBe(false);
+    expect(paidByHand({ type: "expense", isSubscription: true, cardId: null })).toBe(false);
+    expect(paidByHand({ type: "income", isSubscription: false, cardId: null })).toBe(false);
+  });
+  it("a past charge not marked as paid stays as overdue until it is", () => {
+    const d = empty();
+    rent(d);
+    d.transactions.push(expense({ id: "x1", cardId: null, accountId: "a1", date: "2027-01-04", amount: 582_700, recurringId: "r1", period: "2027-01", source: "recurring", awaitingPayment: true }));
+    expect(bills(d, "2027-01-04")).toEqual([expect.objectContaining({ level: "warning", text: "Paga hoy", days: 0, pay: { transactionId: "x1" } })]);
+    expect(bills(d, "2027-01-06")).toEqual([
+      expect.objectContaining({ level: "critical", title: "Camioneta", text: "Venció el 4 ene; ¿ya lo pagaste?", amount: 582_700, days: -2, pay: { transactionId: "x1" } }),
+    ]);
+    d.transactions[0].awaitingPayment = false;
+    expect(bills(d, "2027-01-06")).toEqual([]);
+  });
+  it("an upcoming charge already paid ahead of time no longer shows", () => {
+    const d = empty();
+    rent(d);
+    expect(bills(d, "2027-01-01")).toEqual([expect.objectContaining({ text: "Paga el 4", days: 3, pay: { recurringId: "r1", period: "2027-01" } })]);
+    d.transactions.push(expense({ cardId: null, accountId: "a1", date: "2027-01-04", amount: 582_700, recurringId: "r1", period: "2027-01", source: "recurring" }));
+    expect(bills(d, "2027-01-01")).toEqual([]);
   });
 });
 

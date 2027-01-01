@@ -1,0 +1,1 @@
+ALTER TABLE `transactions` ADD `awaiting_payment` integer DEFAULT false NOT NULL;

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { markBillPaid } from "@/app/actions";
 import { cardBackground } from "@/lib/catalogs";
+import { ActionButton } from "./ActionButton";
 import type { Alert } from "@/lib/finance";
 import { money } from "@/lib/format";
 
@@ -46,22 +48,27 @@ export function Alerts({ alerts }: { alerts: Alert[] }) {
       </div>
       <div className="alert-grid">
         {alerts.map((a) => (
-          <Link key={`${a.kind}|${a.href}|${a.title}|${a.text}`} href={a.href} className={`alert-tile ${a.level}`}>
+          <div key={`${a.kind}|${a.href}|${a.title}|${a.text}`} className={`alert-tile ${a.level}`}>
             <span className="alert-icon">{ICONS[a.kind]}</span>
             <span className="alert-body">
-              <span className="alert-title">
+              <Link href={a.href} className="alert-title alert-link">
                 {a.color && <span className="dot" style={{ background: cardBackground(a.color) }} />}
                 {a.title}
-              </span>
+              </Link>
               <span className="alert-text">{a.text}</span>
             </span>
-            {(a.amount != null && a.amount > 0) || a.days != null ? (
+            {(a.amount != null && a.amount > 0) || a.days != null || a.pay ? (
               <span className="alert-side">
                 {a.amount != null && a.amount > 0 && <span className="alert-amount num">{money(a.amount)}</span>}
                 {a.days != null && <span className="alert-when">{when(a.days)}</span>}
+                {a.pay && (
+                  <ActionButton action={markBillPaid.bind(null, a.pay)} className="btn sm alert-pay">
+                    Ya lo pagué
+                  </ActionButton>
+                )}
               </span>
             ) : null}
-          </Link>
+          </div>
         ))}
       </div>
     </section>
